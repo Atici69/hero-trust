@@ -2,7 +2,24 @@
 
 ## Status
 
-Design only. No operator HTTP routes, admin UI, production credentials, or Cloudflare Access configuration are implemented by this document. Tenant provisioning and API-key lifecycle operations remain internal primitives. Do not expose them until every gate below is implemented and tested.
+Partially implemented security foundation. The Worker-side Cloudflare Access JWT verifier, subject-based least-privilege permission checker, and separate metadata-only operator audit table/store are implemented and covered by unit tests. No operator HTTP routes, admin UI, production credentials, or Cloudflare Access configuration are implemented. Tenant provisioning and API-key lifecycle operations remain internal primitives. Do not expose them until every remaining gate below is implemented and tested.
+
+Implemented modules:
+- `server/operator-auth.mjs`: verifies Cloudflare Access RS256 JWTs and exact allowlisted subjects.
+- `server/operator-permissions.mjs`: checks permissions from the server-side `OPERATOR_PERMISSIONS` JSON environment variable.
+- `server/operator-store.mjs` and migration `0004_operator_audit.sql`: append-only operator audit metadata, separate from end-user verification audit events.
+- Tests: `tests/operator-auth.mjs`, `tests/operator-permissions.mjs`, and `tests/operator-store.mjs`.
+
+The permission map is keyed by the verified Access JWT `sub`, not email or request data. Example shape (use real subject IDs only in deployment configuration; do not commit them):
+
+```json
+{
+  "verified-operator-subject": ["tenant:read", "audit:read"],
+  "another-verified-subject": ["tenant:manage", "tenant:key:issue", "tenant:key:revoke"]
+}
+```
+
+These modules are not yet wired into routes. The audit store currently exposes insertion only; operator audit listing and transactional mutation-plus-audit services remain release blockers.
 
 ## Security objective
 
