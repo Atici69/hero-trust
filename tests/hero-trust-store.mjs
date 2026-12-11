@@ -72,7 +72,17 @@ const payload = {
   issuer: "inference-service", audience: "hero-taksi", subject: "driver-1",
   challengeId: challenge.id, issuedAt: now - 500, expiresAt: now + 30_000,
   liveness: { passed: true, modelVersion: "live-v1" },
-  faceMatch: { passed: true, modelVersion: "face-v1" }
+  faceMatch: { passed: true, modelVersion: "face-v1" },
+  provenance: {
+    modelArtifactId: "artifact-test-v1",
+    modelDigest: "sha256:" + "a".repeat(64),
+    modelVersion: "model-test-v1",
+    preprocessingVersion: "preprocess-v1",
+    livenessMethodVersion: "liveness-method-v1",
+    faceComparisonVersion: "face-method-v1",
+    thresholdPolicyVersion: "threshold-v1",
+    evaluationReportVersion: "evaluation-v1"
+  }
 };
 const signedPayload = JSON.stringify(payload);
 const signature = Buffer.from(await webcrypto.subtle.sign(
@@ -99,7 +109,17 @@ const unconsumedPayload = {
   issuer: "inference-service", audience: "hero-taksi", subject: "driver-3",
   challengeId: unconsumed.id, issuedAt: now - 500, expiresAt: now + 30_000,
   liveness: { passed: true, modelVersion: "live-v1" },
-  faceMatch: { passed: true, modelVersion: "face-v1" }
+  faceMatch: { passed: true, modelVersion: "face-v1" },
+  provenance: {
+    modelArtifactId: "artifact-test-v1",
+    modelDigest: "sha256:" + "a".repeat(64),
+    modelVersion: "model-test-v1",
+    preprocessingVersion: "preprocess-v1",
+    livenessMethodVersion: "liveness-method-v1",
+    faceComparisonVersion: "face-method-v1",
+    thresholdPolicyVersion: "threshold-v1",
+    evaluationReportVersion: "evaluation-v1"
+  }
 };
 const unconsumedSigned = JSON.stringify(unconsumedPayload);
 const unconsumedSignature = Buffer.from(await webcrypto.subtle.sign(
@@ -126,7 +146,17 @@ const reviewPayload = {
   issuer: "inference-service", audience: "hero-taksi", subject: "driver-4",
   challengeId: reviewChallenge.id, issuedAt: now - 500, expiresAt: now + 30_000,
   liveness: { passed: false, modelVersion: "live-v1" },
-  faceMatch: { passed: true, modelVersion: "face-v1" }
+  faceMatch: { passed: true, modelVersion: "face-v1" },
+  provenance: {
+    modelArtifactId: "artifact-test-v1",
+    modelDigest: "sha256:" + "a".repeat(64),
+    modelVersion: "model-test-v1",
+    preprocessingVersion: "preprocess-v1",
+    livenessMethodVersion: "liveness-method-v1",
+    faceComparisonVersion: "face-method-v1",
+    thresholdPolicyVersion: "threshold-v1",
+    evaluationReportVersion: "evaluation-v1"
+  }
 };
 const reviewSigned = JSON.stringify(reviewPayload);
 const reviewSignature = Buffer.from(await webcrypto.subtle.sign(
