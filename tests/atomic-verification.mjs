@@ -54,7 +54,7 @@ async function setupEvidence(subjectId, challengeId, { livenessPassed = true, fa
     issuer: "test-inference", audience: "hero-trust-test", subject: subjectId,
     challengeId, issuedAt, expiresAt,
     liveness: { passed: livenessPassed, modelVersion: "live-test-v1" },
-    faceMatch: { passed: facePassed, modelVersion: "face-test-v1" }
+    faceMatch: { passed: facePassed, modelVersion: "face-test-v1" },
     provenance: {
       modelArtifactId: "artifact-test-v1",
       modelDigest: "sha256:" + "a".repeat(64),
