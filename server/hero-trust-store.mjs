@@ -186,7 +186,39 @@ export async function recordVerificationAtomically(db, {
     throw new Error("Evidence did not produce a persistable decision");
   }
 
-  const results = await db.batch([
+  const findCommitted = async () => {
+    try {
+      return await db.prepare(`SELECT c.consumption_event_id, v.verification_id,
+          v.status, v.reason_code, v.inference_issuer,
+          v.liveness_model_version, v.face_model_version,
+          v.evidence_issued_at, v.evidence_expires_at, a.event_id
+        FROM hero_trust_challenges c
+        JOIN hero_trust_verifications v
+          ON v.challenge_hash = c.challenge_hash
+          AND v.tenant_id = c.tenant_id AND v.subject_id = c.subject_id
+        JOIN hero_trust_audit a
+          ON a.verification_id = v.verification_id
+          AND a.tenant_id = v.tenant_id AND a.subject_id = v.subject_id
+          AND a.event_type = 'verification_recorded'
+        WHERE c.challenge_hash = ? AND c.tenant_id = ? AND c.subject_id = ?
+          AND c.consumption_event_id = ? AND v.verification_id = ? AND a.event_id = ?
+        LIMIT 1`)
+        .bind(challengeHash, tenant, subject, auditId, verification, auditId).first();
+    } catch {
+      return null;
+    }
+  };
+  const isSameCommittedRequest = row => !!row &&
+    row.status === decision.status && row.reason_code === decision.reason &&
+    row.inference_issuer === issuer &&
+    row.liveness_model_version === evidence.liveness.modelVersion &&
+    row.face_model_version === evidence.faceMatch.modelVersion &&
+    Number(row.evidence_issued_at) === evidence.issuedAt &&
+    Number(row.evidence_expires_at) === evidence.expiresAt;
+
+  let results;
+  try {
+    results = await db.batch([
     db.prepare(`UPDATE hero_trust_challenges
       SET consumed_at = ?, consumption_event_id = ?
       WHERE challenge_hash = ? AND tenant_id = ? AND subject_id = ? AND purpose = ?
@@ -215,10 +247,29 @@ export async function recordVerificationAtomically(db, {
       WHERE v.verification_id = ? AND v.challenge_hash = ?
         AND v.tenant_id = ? AND v.subject_id = ?`)
       .bind(auditId, now, verification, challengeHash, tenant, subject)
-  ]);
+    ]);
+  } catch (error) {
+    // A retry after a committed batch can hit the one-use/UNIQUE guards.
+    // Return success only if the exact same decision and audit record exist.
+    const committed = await findCommitted();
+    if (isSameCommittedRequest(committed)) {
+      return Object.freeze({
+        verificationId: verification, status: decision.status,
+        reason: decision.reason, challengeHash, auditEventId: auditId
+      });
+    }
+    throw error;
+  }
 
   const changes = results.map(result => Number(result?.meta?.changes ?? result?.changes ?? 0));
   if (changes.length !== 3 || changes.some(count => count !== 1)) {
+    const committed = await findCommitted();
+    if (isSameCommittedRequest(committed)) {
+      return Object.freeze({
+        verificationId: verification, status: decision.status,
+        reason: decision.reason, challengeHash, auditEventId: auditId
+      });
+    }
     throw new Error("Verification transaction did not consume, persist and audit exactly one record");
   }
   return Object.freeze({
