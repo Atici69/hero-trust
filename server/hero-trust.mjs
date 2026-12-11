@@ -122,9 +122,25 @@ export async function verifySignedInferenceEvidence({
   }
   const live = payload.liveness;
   const face = payload.faceMatch;
+  const provenance = payload.provenance;
+  const digestPattern = /^sha256:[a-f0-9]{64}$/;
+  const provenanceFields = [
+    provenance?.modelArtifactId, provenance?.modelDigest, provenance?.modelVersion,
+    provenance?.preprocessingVersion, provenance?.livenessMethodVersion,
+    provenance?.faceComparisonVersion, provenance?.thresholdPolicyVersion,
+    provenance?.evaluationReportVersion
+  ];
   if (!live || !face || typeof live.passed !== "boolean" || typeof face.passed !== "boolean" ||
-      typeof live.modelVersion !== "string" || !live.modelVersion ||
-      typeof face.modelVersion !== "string" || !face.modelVersion) {
+      typeof live.modelVersion !== "string" || !live.modelVersion || live.modelVersion.length > 128 ||
+      typeof face.modelVersion !== "string" || !face.modelVersion || face.modelVersion.length > 128 ||
+      !provenance || typeof provenance !== "object" || Array.isArray(provenance) ||
+      Object.keys(provenance).sort().join(",") !== [
+        "evaluationReportVersion", "faceComparisonVersion", "livenessMethodVersion",
+        "modelArtifactId", "modelDigest", "modelVersion", "preprocessingVersion",
+        "thresholdPolicyVersion"
+      ].sort().join(",") ||
+      provenanceFields.some(value => typeof value !== "string" || !value.trim() || value.length > 160) ||
+      !digestPattern.test(provenance.modelDigest)) {
     return pending("incomplete_evidence");
   }
 
@@ -135,7 +151,17 @@ export async function verifySignedInferenceEvidence({
     issuedAt: payload.issuedAt,
     expiresAt: payload.expiresAt,
     liveness: Object.freeze({ passed: live.passed, modelVersion: live.modelVersion }),
-    faceMatch: Object.freeze({ passed: face.passed, modelVersion: face.modelVersion })
+    faceMatch: Object.freeze({ passed: face.passed, modelVersion: face.modelVersion }),
+    provenance: Object.freeze({
+      modelArtifactId: provenance.modelArtifactId,
+      modelDigest: provenance.modelDigest,
+      modelVersion: provenance.modelVersion,
+      preprocessingVersion: provenance.preprocessingVersion,
+      livenessMethodVersion: provenance.livenessMethodVersion,
+      faceComparisonVersion: provenance.faceComparisonVersion,
+      thresholdPolicyVersion: provenance.thresholdPolicyVersion,
+      evaluationReportVersion: provenance.evaluationReportVersion
+    })
   });
   verifiedEvidence.add(evidence);
   return evidence;
@@ -223,7 +249,8 @@ export function evaluateEvidence(evidence) {
     reason: "trusted_liveness_and_face_match_passed",
     modelVersions: Object.freeze({
       liveness: evidence.liveness.modelVersion,
-      faceMatch: evidence.faceMatch.modelVersion
+      faceMatch: evidence.faceMatch.modelVersion,
+      provenance: evidence.provenance
     })
   });
 }
