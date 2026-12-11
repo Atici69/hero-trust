@@ -25,11 +25,11 @@ function actor(claims) {
 function eventId() {
   return "op_" + crypto.randomUUID().replace(/-/g, "");
 }
-function auditStatement(db, { id, actorSubject, tenantId, action, reasonCode, now, condition, conditionArgs = [] }) {
+function auditStatement(db, { id, actorSubject, tenantId, resourceId = null, action, reasonCode, now, condition, conditionArgs = [] }) {
   return db.prepare(`INSERT INTO hero_trust_operator_audit
-    (event_id, actor_subject, tenant_id, action, reason_code, created_at)
-    SELECT ?, ?, ?, ?, ?, ? WHERE ${condition}`)
-    .bind(id, actorSubject, tenantId, action, reasonCode, now, ...conditionArgs);
+    (event_id, actor_subject, tenant_id, resource_id, action, reason_code, created_at)
+    SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${condition}`)
+    .bind(id, actorSubject, tenantId, resourceId, action, reasonCode, now, ...conditionArgs);
 }
 
 export async function provisionTenant(db, env, claims, {
@@ -91,7 +91,7 @@ export async function issueTenantKey(db, env, claims, {
       .bind(record.keyId, record.tenantId, record.keyHash, JSON.stringify(record.scopes),
         record.createdAt, record.expiresAt, event, tenant),
     auditStatement(db, { id: event, actorSubject: subject, tenantId: tenant,
-      action: "tenant:key:issue", reasonCode: "operator_request", now,
+      resourceId: record.keyId, action: "tenant:key:issue", reasonCode: "operator_request", now,
       condition: "EXISTS (SELECT 1 FROM hero_trust_tenant_api_keys WHERE key_id = ? AND tenant_id = ? AND operator_event_id = ?)",
       conditionArgs: [record.keyId, tenant, event] })
   ]);
@@ -111,7 +111,7 @@ export async function revokeTenantKey(db, env, claims, {
     db.prepare(`UPDATE hero_trust_tenant_api_keys SET revoked_at = ?, operator_event_id = ?
       WHERE tenant_id = ? AND key_id = ? AND revoked_at IS NULL`).bind(now, event, tenant, key),
     auditStatement(db, { id: event, actorSubject: subject, tenantId: tenant,
-      action: "tenant:key:revoke", reasonCode: "operator_request", now,
+      resourceId: key, action: "tenant:key:revoke", reasonCode: "operator_request", now,
       condition: "EXISTS (SELECT 1 FROM hero_trust_tenant_api_keys WHERE key_id = ? AND tenant_id = ? AND operator_event_id = ?)",
       conditionArgs: [key, tenant, event] })
   ]);
@@ -138,10 +138,10 @@ export async function listTenants(db, env, claims, { limit = 50 } = {}) {
 export async function listOperatorAuditEvents(db, env, claims, { limit = 50 } = {}) {
   requirePermission(claims, "audit:read", env);
   const size = pageSize(limit);
-  const result = await db.prepare(`SELECT event_id, actor_subject, tenant_id, action, reason_code, created_at
+  const result = await db.prepare(`SELECT event_id, actor_subject, tenant_id, resource_id, action, reason_code, created_at
     FROM hero_trust_operator_audit ORDER BY created_at DESC, event_id DESC LIMIT ?`).bind(size).all();
   return (result?.results ?? []).map(row => Object.freeze({
     eventId: row.event_id, actor: row.actor_subject, tenantId: row.tenant_id,
-    action: row.action, reasonCode: row.reason_code, createdAt: Number(row.created_at)
+    resourceId: row.resource_id, action: row.action, reasonCode: row.reason_code, createdAt: Number(row.created_at)
   }));
 }
