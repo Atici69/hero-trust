@@ -44,12 +44,11 @@ Automatic approval remains disabled until all of the following are complete:
 
 ## Delivery sequence
 
-- Phase 1: challenge primitive, signed evidence contract, fail-closed policy and unit tests.
-- Phase 2: D1 schema, authenticated service binding, challenge consumption and replay protection.
-- Phase 3: inference runtime and versioned model operations.
-- Phase 4: driver/passenger Android integration, Turkish/English/Arabic UX and admin review.
-- Phase 5: tenant isolation, versioned public API, SDK, quotas, webhooks and independent deployment.
-- Phase 6: staged device/security tests and KVKK/legal review before production automatic approval.
+The authoritative implementation order, phase gates and verified status are maintained in
+[`docs/delivery-roadmap.md`](delivery-roadmap.md). The current code/API-hardening phase is
+complete in the draft PR; privacy/legal approval, private media, trusted inference, full
+verification transactionality, operator UI, Hero Taksi integration and production release
+remain separate unfinished gates.
 
 No live face model, official government identity verification or zero-error guarantee is claimed by this code.
 
