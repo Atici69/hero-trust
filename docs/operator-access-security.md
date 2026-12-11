@@ -88,3 +88,5 @@ The following operator-only service functions are implemented in `server/operato
 - `revokeTenantKey`: revokes a tenant-scoped key and audits successful revocation.
 
 Every function checks the verified subject against the required server-side permission. Mutations and audit inserts are batched atomically. These are service-layer functions only: they are not exposed through Worker HTTP routes, and there is no operator dashboard. The plaintext API key is returned only to the trusted caller once; it must not be logged or persisted by caller code.
+
+Read-only operator services are also implemented: `listTenants` requires `tenant:read`, and `listOperatorAuditEvents` requires `audit:read`. Both enforce a bounded page size and return only operational metadata; API-key hashes and plaintext credentials are never included.
