@@ -22,13 +22,21 @@
 | Tenant API key digest and scopes | D1 | Security-sensitive metadata | Digest only; scope, expiry and revocation checked |
 | Cloudflare Access JWT | Request header | Secret credential | Signature and claims verified by Worker; never persist |
 | Operator subject | Access claims / audit | Pseudonymous identifier | Permission checked server-side; audit attribution retained |
-| End-user subject reference | Trusted backend header and D1 rows | Pseudonymous, linkable personal data | Must be opaque, tenant-scoped and minimized |
-| Challenge identifier | Client response; SHA-256 digest in D1 | Short-lived security token | Challenge expires; only digest persisted |
+| End-user subject reference | Trusted backend header and D1 rows | Pseudonymous, linkable personal data; treat as personal data | Opaque, tenant-scoped stable reference only; never a name, phone, email, national ID or other direct identifier |
+| Challenge identifier | Client response; SHA-256 digest in D1 | Short-lived bearer-like security token | Return only to the authorized integration; never log or place in analytics; only digest persisted |
 | Verification status/reason | D1 | Sensitive decision metadata | Tenant and subject scoped |
 | Biometric media and derived templates | Not currently accepted or stored | Highly sensitive biometric data | Ingestion remains disabled |
 | Inference signing key | Future private inference service | Critical secret | Not implemented; must never be in Worker client code or mobile apps |
 
-Pseudonymous subject references remain linkable data. They must not be treated as anonymous merely because they are not names or national identity numbers.
+Pseudonymous subject references remain linkable data. They must not be treated as anonymous merely because they are not names or national identity numbers. The current schema stores the opaque subject reference in D1 for tenant/subject scoping; this is still personal data and requires access control and approved retention.
+
+### Logging minimization
+
+- The Worker currently does not write request bodies, authorization headers, tenant API keys, Access JWTs, subject references, challenge IDs, inference evidence or media to application logs.
+- Preserve that default. Operational telemetry may contain only a fixed event name, route template, HTTP status, elapsed-time bucket, and a randomly generated correlation ID.
+- Never log full URLs with query strings, request/response bodies, headers, exception messages from untrusted input, raw database rows, cursor payloads, or user-supplied identifiers.
+- Do not include raw subject references or tenant API-key identifiers in metric labels; high-cardinality identifiers can also expose relationships.
+- If diagnostics are introduced, redact by construction using an allowlist of fields, not a denylist of sensitive fields.
 
 ## 3. Trust boundaries
 
@@ -76,7 +84,7 @@ These are release requirements, not claims that the current system is compliant.
 - No operator console, monitoring/alerting, external penetration test or production deployment is claimed complete.
 - Retention schedules, backup expiry, deletion evidence, incident runbooks and privacy/legal approvals are not yet established.
 - Challenge cleanup is configurable and opt-in through `CHALLENGE_RETENTION_MS`; no retention period is assumed. It deletes only expired challenges without dependent verification rows. The organization still must approve the duration, and audit, backup and future media deletion remain separate.
-- Subject references are stored in D1 as opaque identifiers, so they remain linkable and require access and retention controls.
+- Subject references are stored in D1 as opaque identifiers, so they remain linkable and require access and retention controls. The API validates their character set but cannot determine whether an integration has incorrectly supplied direct personal information; each integration must enforce opaque subject mapping.
 - Challenge issuance plus audit is transactional, but a future verification decision must atomically coordinate challenge consumption, decision persistence, status history and audit.
 
 ## 7. Release gates
