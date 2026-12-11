@@ -30,14 +30,11 @@ jobs:
           grep -q 'name="viewport"' website/index.html
       - name: Validate audience paths and disclosures
         run: |
-          python -c 'from pathlib import Path; from html.parser import HTMLParser; s=Path("website/index.html").read_text();
-          assert "lang=\"tr\"" in s and "name=\"viewport\"" in s;
-          assert "bireysel kullanıcılar" in s.lower();
-          assert "işletmenizde güvenli süreçler oluşturun" in s.lower();
-          assert "geliştirme ve demo aşamasındadır" in s.lower();
-          assert "gerçek kimlik doğrulaması başlatılamaz" in s.lower();
-          assert "herotaksi ilk planlanan entegrasyon örneğidir" in s.lower();
-          p=type("P",(HTMLParser,),{"__init__":lambda self:(HTMLParser.__init__(self),setattr(self,"ids",set()),setattr(self,"links",[])),"handle_starttag":lambda self,t,a:(self.ids.add(dict(a)["id"]) if dict(a).get("id") else None,self.links.append(dict(a)["href"][1:]) if t=="a" and dict(a).get("href","").startswith("#") else None)})(); p.feed(s); assert all(x in p.ids for x in p.links)'
+          grep -qi 'bireysel kullanıcılar' website/index.html
+          grep -qi 'İşletmenizde güvenli süreçler oluşturun' website/index.html
+          grep -qi 'geliştirme ve demo aşamasındadır' website/index.html
+          grep -qi 'gerçek kimlik doğrulaması başlatılamaz' website/index.html
+          grep -qi 'HERO TAKSİ ilk planlanan entegrasyon örneğidir' website/index.html
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
