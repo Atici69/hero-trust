@@ -78,3 +78,13 @@ Integration tests must run against a non-production Cloudflare Access applicatio
 ## Release gate
 
 Do not implement or enable operator routes until the JWT verifier, configuration validation, permission checks, audit trail, rate limits, and tests above are complete. Do not deploy or create real tenant credentials as part of this design-only phase.
+
+## Operator lifecycle service status
+
+The following operator-only service functions are implemented in `server/operator-services.mjs`:
+- `provisionTenant`: creates an active tenant and writes an audit event in the same D1 batch.
+- `changeTenantStatus`: activates or suspends a tenant and writes an audit event only when the state changes.
+- `issueTenantKey`: creates a high-entropy one-time key, stores only its SHA-256 hash, and audits successful issuance.
+- `revokeTenantKey`: revokes a tenant-scoped key and audits successful revocation.
+
+Every function checks the verified subject against the required server-side permission. Mutations and audit inserts are batched atomically. These are service-layer functions only: they are not exposed through Worker HTTP routes, and there is no operator dashboard. The plaintext API key is returned only to the trusted caller once; it must not be logged or persisted by caller code.
