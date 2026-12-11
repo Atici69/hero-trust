@@ -96,8 +96,9 @@ export async function authenticateTenantApiKey(db, token, requiredScope, {
   if (!row || row.revoked_at !== null && row.revoked_at !== undefined ||
       row.expires_at !== null && row.expires_at !== undefined && Number(row.expires_at) <= now) return null;
   let granted;
-  try { granted = JSON.parse(row.scopes_json); } catch { return null; }
-  if (!Array.isArray(granted) || !granted.includes(scope)) return null;
+  try { granted = scopes(JSON.parse(row.scopes_json)); } catch { return null; }
+  try { code(row.tenant_id, "tenantId"); code(row.key_id, "keyId"); } catch { return null; }
+  if (!granted.includes(scope)) return null;
   return Object.freeze({ tenantId: row.tenant_id, keyId: row.key_id, scopes: Object.freeze(granted) });
 }
 
