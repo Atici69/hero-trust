@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { provisionTenant, changeTenantStatus, issueTenantKey, revokeTenantKey } from "../server/operator-services.mjs";
+import { provisionTenant, changeTenantStatus, issueTenantKey, revokeTenantKey, listTenants, listOperatorAuditEvents } from "../server/operator-services.mjs";
 import { authenticateTenantApiKey } from "../server/tenant-auth.mjs";
 
 const raw = new DatabaseSync(":memory:");
@@ -13,7 +13,7 @@ const db = {
   prepare(sql) {
     let args=[];
     return { bind(...v){args=v;return this;}, async run(){const r=raw.prepare(sql).run(...args);return {meta:{changes:Number(r.changes)}};},
-      async first(){return raw.prepare(sql).get(...args)??null;} };
+      async first(){return raw.prepare(sql).get(...args)??null;}, async all(){return {results:raw.prepare(sql).all(...args)}} };
   },
   async batch(statements) {
     raw.exec("SAVEPOINT operator_batch");
@@ -55,5 +55,10 @@ const events=raw.prepare("SELECT action,actor_subject FROM hero_trust_operator_a
 assert.equal(events.length,4);
 assert.ok(events.every(e=>e.actor_subject==="operator-admin"));
 assert.ok(events.some(e=>e.action==="tenant:key:issue"));
+assert.equal((await listTenants(db,env,reader,{limit:10})).length,1);
+assert.equal((await listOperatorAuditEvents(db,env,admin,{limit:10})).length,4);
+await assert.rejects(listOperatorAuditEvents(db,env,reader),e=>e.status===403);
+await assert.rejects(listTenants(db,env,reader,{limit:101}));
+assert.equal((await listOperatorAuditEvents(db,env,admin,{limit:2})).length,2);
 raw.close();
 console.log("HERO TRUST operator service tests passed");
