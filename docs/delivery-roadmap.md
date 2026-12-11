@@ -1,0 +1,111 @@
+# HERO TRUST — Master delivery roadmap
+
+This roadmap is the execution order for completing HERO TRUST as an independent verification service. Work is performed in small, reviewable changes on the feature branch. Every phase must pass its automated checks before the next phase is treated as complete.
+
+## Operating rules
+
+- Keep the service fail-closed. Do not accept real biometric media or issue identity decisions until the relevant gates pass.
+- Do not store tenant API keys, Access tokens, biometric media, or secrets in source control, mobile apps, browser bundles, logs, or test artifacts.
+- Keep Hero Taksi as the first integration, not as a hard dependency of the service.
+- Do not merge or deploy production changes merely because unit tests pass.
+- Use synthetic test fixtures and disposable non-production infrastructure only.
+- No claim of KVKK compliance, biometric accuracy, government identity verification, or production readiness without independent evidence and qualified review.
+
+## Phase 0 — Repository and API hardening
+
+1. Reconcile architecture, API, OpenAPI and deployment documentation with the actual Worker routes.
+2. Review every public and operator route for authentication, authorization, input bounds, error leakage, cache behavior and tenant/subject isolation.
+3. Verify challenge creation, rate-limit accounting, challenge persistence and audit-event consistency under failure and concurrency.
+4. Add pagination/cursor behavior for operator tenant, key and audit listings; keep stable ordering and bounded page sizes.
+5. Add contract tests for malformed JSON, oversized streaming bodies, unsupported methods/content types and unexpected fields.
+6. Run full CI and inspect the final check-run conclusion.
+
+Exit gate: all route, store, migration and security regression tests pass; documentation and OpenAPI match the implementation.
+
+## Phase 1 — Threat model and privacy engineering
+
+1. Document assets, trust boundaries, abuse cases, attacker capabilities and mitigations.
+2. Define tenant/subject data classification and minimize identifiers in logs.
+3. Specify retention periods, deletion triggers, backup expiry, incident response and access review owners with qualified privacy/legal input.
+4. Keep raw media ingestion disabled until the required lawful basis, notice and retention decisions are approved.
+5. Define human review, appeal/correction and uncertain-result behavior.
+
+Exit gate: threat model reviewed; privacy requirements and retention decisions approved by the responsible organization and qualified counsel. This is not a substitute for legal advice.
+
+## Phase 2 — Private media pipeline (non-production first)
+
+1. Select private object storage and define region, encryption, key management and processor/subprocessor boundaries.
+2. Add short-lived, narrowly scoped upload authorization bound to tenant, subject, challenge, purpose, size and expiry.
+3. Enforce byte limits while streaming, content-type allowlists, file signature checks and upload completion validation.
+4. Deny public bucket access and prevent media URLs/tokens from appearing in logs or audit records.
+5. Implement deletion on success, failure, timeout, cancellation and abandoned upload, with TTL cleanup as a backstop.
+6. Add integration tests for cross-tenant access, expired/replayed upload authorization, public access denial and verified deletion.
+
+Exit gate: disposable non-production storage passes all security and deletion tests. Do not upload real people's biometric data during development.
+
+## Phase 3 — Trusted inference adapter
+
+1. Define an authenticated private service-to-service protocol and explicit model provenance.
+2. Implement a versioned adapter for liveness and face comparison; isolate model runtime from the public Worker.
+3. Verify Ed25519 evidence signatures, issuer, audience, tenant, subject, challenge, timestamps and model versions.
+4. Add key rotation, timeout, retry, outage and circuit-breaker behavior.
+5. Evaluate false accept/reject behavior, demographic performance, spoof resistance and real-device conditions with representative, lawfully sourced test data.
+6. Keep uncertain cases in manual review; do not treat model scores as proof of legal identity.
+
+Exit gate: independent security review and documented model evaluation pass; no automatic approval before the policy and privacy release gates are approved.
+
+## Phase 4 — Atomic verification workflow
+
+1. Make challenge issuance, consumption, verification persistence and audit behavior transactionally consistent.
+2. Ensure one challenge can produce at most one accepted verification; test replay and concurrent submissions.
+3. Persist only the minimum verification metadata; keep raw media and derived features outside D1.
+4. Add idempotency and safe retry semantics without allowing duplicate decisions.
+5. Add status transitions, manual-review queue contract and immutable decision/audit history.
+6. Add tenant/subject scoped read tests for every verification resource.
+
+Exit gate: concurrency, replay, failure-injection and migration tests pass against disposable D1 as well as local SQLite.
+
+## Phase 5 — Operator experience and operations
+
+1. Build a minimal operator console using Cloudflare Access and server-side permissions.
+2. Provide tenant lifecycle, key issuance/rotation/revocation and audit search with metadata-only views.
+3. Add pagination, filters, audit export controls, security alerts and operator access review.
+4. Configure monitoring, edge rate limits, alarms, backups, recovery procedures and scheduled cleanup.
+5. Test direct-origin denial and Access JWT validation in a non-production Cloudflare environment.
+
+Exit gate: least-privilege operator workflow and operational runbooks are tested; secrets remain outside source control.
+
+## Phase 6 — SDK and Hero Taksi integration
+
+1. Publish a server-side integration contract and minimal backend SDK/client; never embed tenant credentials in APKs.
+2. Connect Hero Taksi backend to challenge creation and verification status APIs.
+3. Keep end-user identity/subject binding on the authenticated Hero Taksi backend.
+4. Add driver onboarding capture UX and admin manual-review/status UX; do not silently auto-approve.
+5. Add Turkish, English and Arabic user-facing messages and accessibility/error recovery.
+6. Test passenger/driver flows on real devices against a non-production HERO TRUST environment.
+
+Exit gate: end-to-end tests pass without production biometric processing; product owners approve staged rollout.
+
+## Phase 7 — Independent security, legal and release review
+
+1. Complete external penetration testing and remediate findings.
+2. Complete KVKK/privacy impact review, notices, lawful-basis analysis, retention schedule and processor/transfer review.
+3. Verify incident response, breach triage, deletion, backup expiry, key rotation and disaster recovery.
+4. Confirm model evaluation, manual review and contestability processes.
+5. Run staged rollout with monitoring and an explicit rollback plan.
+
+Exit gate: all critical/high findings resolved, qualified legal/privacy approvals recorded, and production owners explicitly authorize release.
+
+## Current verified baseline
+
+- Worker API, tenant authentication, operator Access JWT authentication and permission checks exist in the repository.
+- Tenant/key lifecycle routes and audit services exist.
+- D1 migrations and in-memory SQLite tests exist.
+- Rate limiting uses keyed HMAC subject digests.
+- Request JSON is read with a streaming byte limit.
+- `POST /v1/verifications` intentionally returns `503 inference_not_configured`.
+- No live inference service, private media pipeline, Cloudflare account configuration, deployed endpoint, operator UI, KVKK approval or Hero Taksi integration is claimed complete.
+
+## Execution tracking
+
+Update this document as each item is implemented and verified. Mark an item complete only when its tests and evidence exist; a design note alone is not implementation.
