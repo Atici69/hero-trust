@@ -84,14 +84,14 @@ Operator routes are implemented but must remain unavailable for production use u
 
 ## Operator lifecycle service status
 
-The following operator-only service functions are implemented in `server/operator-services.mjs`:
+The following operator-only service functions are implemented in `server/operator-services.mjs` and exposed through the Access-guarded Worker routes listed below:
 - `provisionTenant`: creates an active tenant and writes an audit event in the same D1 batch.
 - `changeTenantStatus`: activates or suspends a tenant and writes an audit event only when the state changes.
 - `issueTenantKey`: creates a high-entropy one-time key, stores only its SHA-256 hash, and audits successful issuance.
 - `revokeTenantKey`: revokes a tenant-scoped key and audits successful revocation.
 - `rotateTenantKey`: revokes the old key and issues its replacement in one D1 batch, requiring both issue and revoke permissions; both key IDs are recorded in the audit trail.
 
-Every function checks the verified subject against the required server-side permission. Mutations and audit inserts are batched atomically. These are service-layer functions only: they are not exposed through Worker HTTP routes, and there is no operator dashboard. The plaintext API key is returned only to the trusted caller once; it must not be logged or persisted by caller code.
+Every function checks the verified subject against the required server-side permission. Mutations and audit inserts are batched atomically. There is no operator dashboard. The plaintext API key is returned only to the trusted caller once; it must not be logged or persisted by caller code.
 
 Read-only operator services are also implemented: `listTenants` requires `tenant:read`, and `listOperatorAuditEvents` requires `audit:read`. Both enforce a bounded page size and return only operational metadata; API-key hashes and plaintext credentials are never included.
 
@@ -127,4 +127,4 @@ Never commit real subject IDs or live configuration. Do not place tenant API key
 
 ## Rate-limit policy
 
-Challenge issuance is capped at 10 per trusted subject per minute and 120 per tenant per minute. Only a SHA-256 digest of the subject is stored. Apply migration `0006_rate_limits.sql` and configure a Cron Trigger (for example, every 15 minutes) to invoke the Worker scheduled handler, which removes expired counters. Without the Cron Trigger, stale rows remain in D1 even though the rate limits continue to roll over. Rotating the HMAC key resets active subject buckets; perform rotations deliberately.
+Challenge issuance is capped at 10 per trusted subject per minute and 120 per tenant per minute. Only a keyed HMAC-SHA-256 digest of the subject is stored. Apply migration `0006_rate_limits.sql` and configure a Cron Trigger (for example, every 15 minutes) to invoke the Worker scheduled handler, which removes expired counters. Without the Cron Trigger, stale rows remain in D1 even though the rate limits continue to roll over. Rotating the HMAC key resets active subject buckets; perform rotations deliberately.
