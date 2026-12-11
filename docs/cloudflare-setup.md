@@ -12,13 +12,13 @@ npx wrangler d1 create hero-trust-prod
 
 Copy the returned database ID into `wrangler.toml`. Keep the D1 binding name exactly `DB`.
 
-Apply all six migrations to the remote database:
+Apply all seven migrations to the remote database:
 
 ```sh
 npx wrangler d1 migrations apply hero-trust-prod --remote
 ```
 
-Verify that the migration history includes `0001` through `0006`. Do not apply migrations to a production database until the database has been backed up and the target account has been verified.
+Verify that the migration history includes `0001` through `0007`. Do not apply migrations to a production database until the database has been backed up and the target account has been verified.
 
 ## 2. Configure Cloudflare Access
 
