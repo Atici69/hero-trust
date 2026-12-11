@@ -52,3 +52,8 @@ Automatic approval remains disabled until all of the following are complete:
 - Phase 6: staged device/security tests and KVKK/legal review before production automatic approval.
 
 No live face model, official government identity verification or zero-error guarantee is claimed by this code.
+
+
+## Tenant API credentials
+
+The initial tenant credential module generates high-entropy bearer keys with a `ht_live_` prefix, returns the plaintext key only at issuance time, and persists only its SHA-256 digest. Credentials can be restricted by scope, expire, and be revoked within their tenant. The key issuance/revocation primitives are not yet exposed through operator routes or a production tenant-authentication middleware. Never put a tenant API key in a mobile or browser application; tenant credentials belong only on the integrating company's server.
