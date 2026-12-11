@@ -4,33 +4,35 @@ Independent identity-verification infrastructure. Hero Taksi is the first planne
 
 ## Current status
 
-This repository contains the initial security and persistence foundation:
+The repository contains a security and persistence foundation plus an initial tenant-authenticated Cloudflare Worker API:
 - short-lived, server-generated liveness challenges;
 - Ed25519 signed inference-evidence verification;
 - fail-closed evidence policy;
 - D1 schema and tenant/subject/purpose-bound replay protection;
 - operator-only tenant registry with active/suspended status;
-- tenant API-key issuance, hash-only storage, scope checks, expiry and revocation primitives; authentication is rejected immediately when a tenant is suspended;
-- draft API contract and architecture notes.
+- tenant API-key issuance, SHA-256-only storage, scope checks, expiry and revocation;
+- tenant- and subject-bound challenge creation and verification status lookup routes;
+- API contract, architecture and deployment documentation.
 
-**Not production-ready:** no biometric inference model, production API routes, deployed service, official government identity verification, or completed KVKK assessment is included. Do not use this foundation to make real-world identity or access decisions.
+**Not production-ready:** the biometric inference adapter, private media-upload pipeline, operator management UI, production D1/domain deployment, official government identity verification, and completed KVKK assessment are not included. Verification submission deliberately returns HTTP 503 until trusted inference is configured. Do not use this foundation to make real-world identity or access decisions.
 
 ## Development
 
-Requires Node.js 22 or later.
+Requires Node.js 22.5 or later.
 
 ```sh
+npm run check
 npm test
 ```
 
-The persistence tests use Node's built-in `node:sqlite` and an in-memory SQLite database to exercise the D1-compatible SQL contract.
+The persistence and Worker API tests use Node's built-in `node:sqlite` with an in-memory SQLite database to exercise the D1-compatible SQL contract. They do not validate a deployed Cloudflare environment or biometric accuracy.
 
 ## Documentation
 - [Architecture and release gates](docs/hero-trust-architecture.md)
+- [API deployment checklist](docs/api-deployment.md)
 - [Draft OpenAPI contract](docs/hero-trust-openapi.yaml)
-- [D1 migration](migrations/0001_hero_trust.sql)
-- [Tenant API-key migration](migrations/0002_tenant_api_keys.sql)
-- [Tenant registry migration](migrations/0003_tenants.sql)
+- [D1 migrations](migrations/)
 
 ## Security
-Never trust client-provided biometric scores or pass/fail flags. Production inference keys must be pinned in server-side configuration. Do not commit secrets or biometric media. See the architecture document before extending the trust boundary.
+
+Never trust client-provided biometric scores or pass/fail flags. Production inference keys must be pinned in server-side configuration. Tenant API keys must remain server-side and must never be embedded in mobile/browser applications. The integrating backend must authenticate the end user before asserting `X-Hero-Trust-Subject`. Do not commit secrets or biometric media.
