@@ -48,12 +48,13 @@ async function token(subject) {
   return input+"."+b64(new Uint8Array(signature));
 }
 const env={DB:db,ACCESS_TEAM_DOMAIN:team,ACCESS_AUD:audience,
-  OPERATOR_SUBJECTS:"operator-admin,operator-reader",
+  OPERATOR_SUBJECTS:"operator-admin,operator-reader,operator-issuer",
   OPERATOR_PERMISSIONS:JSON.stringify({
     "operator-admin":["tenant:read","tenant:manage","tenant:key:issue","tenant:key:revoke","audit:read"],
-    "operator-reader":["tenant:read"]
+    "operator-reader":["tenant:read"],
+    "operator-issuer":["tenant:key:issue"]
   })};
-const adminToken=await token("operator-admin"), readerToken=await token("operator-reader");
+const adminToken=await token("operator-admin"), readerToken=await token("operator-reader"), issuerToken=await token("operator-issuer");
 const request=(path,{method="GET",access=adminToken,body}={})=>new Request("https://api.herotrust.test"+path,{
   method,headers:{...(access?{"cf-access-jwt-assertion":access}:{}),...(body!==undefined?{"content-type":"application/json"}:{})},
   ...(body!==undefined?{body:JSON.stringify(body)}:{})
@@ -87,6 +88,11 @@ try {
   assert.equal(response.status,401);
   const stored=raw.prepare("SELECT key_hash FROM hero_trust_tenant_api_keys WHERE key_id='route-key'").get();
   assert.equal(stored.key_hash===key.token,false);
+
+  response=await worker.fetch(request("/operator/v1/tenants/tenant-route/keys/route-key/rotate",{
+    method:"POST",access:issuerToken,body:{new_key_id:"should-not-issue",scopes:["verification:read"]}
+  }),env);
+  assert.equal(response.status,403);
 
   response=await worker.fetch(request("/operator/v1/tenants/tenant-route/keys/route-key/rotate",{
     method:"POST",body:{new_key_id:"route-key-v2",scopes:["verification:read"]}
