@@ -89,8 +89,7 @@ export async function requestInferenceEvidence({
   purpose,
   mediaHandle,
   timeoutMs = 5_000,
-  fetchImpl = globalThis.fetch,
-  cryptoApi = globalThis.crypto
+  fetchImpl = globalThis.fetch
 } = {}) {
   if (!validBaseUrl(endpoint) || typeof bearerToken !== "string" ||
       bearerToken.length < 32 || bearerToken.length > 4096 ||
@@ -99,7 +98,7 @@ export async function requestInferenceEvidence({
       !["driver_onboarding", "passenger_identity"].includes(purpose) ||
       !validOpaque(mediaHandle, 256) ||
       !Number.isSafeInteger(timeoutMs) || timeoutMs < 250 || timeoutMs > 15_000 ||
-      typeof fetchImpl !== "function" || !cryptoApi?.randomUUID) {
+      typeof fetchImpl !== "function") {
     return fail("inference_configuration_invalid");
   }
 
@@ -128,17 +127,18 @@ export async function requestInferenceEvidence({
       })
     });
   } catch {
-    return fail(controller.signal.aborted ? "inference_timeout" : "inference_unavailable");
-  } finally {
     clearTimeout(timer);
+    return fail(controller.signal.aborted ? "inference_timeout" : "inference_unavailable");
   }
 
   if (!response?.ok) {
+    clearTimeout(timer);
     try { await response?.body?.cancel(); } catch {}
     return fail("inference_unavailable");
   }
 
   const envelope = await readBoundedJson(response, MAX_RESPONSE_BYTES);
+  clearTimeout(timer);
   if (!envelope || Object.keys(envelope).sort().join(",") !==
       ["keyId", "signature", "signedPayload"].sort().join(",") ||
       !validOpaque(envelope.keyId, 64) ||
