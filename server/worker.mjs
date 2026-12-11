@@ -32,6 +32,8 @@ function subjectFromRequest(request) {
 }
 
 async function readJson(request, maxBytes = 2048) {
+  const contentType = request.headers.get("content-type") || "";
+  if (contentType.split(";", 1)[0].trim().toLowerCase() !== "application/json") return null;
   const declared = request.headers.get("content-length");
   if (declared !== null && (!/^(0|[1-9][0-9]*)$/.test(declared) || Number(declared) > maxBytes)) {
     return null;
