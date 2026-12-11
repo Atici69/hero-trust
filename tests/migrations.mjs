@@ -15,6 +15,8 @@ for(const name of ["hero_trust_challenges","hero_trust_verifications","hero_trus
   "hero_trust_tenant_api_keys","hero_trust_operator_audit","hero_trust_rate_limits"]) {
   assert.equal(tables.has(name),true,"missing migrated table "+name);
 }
+const challengeColumns=new Set(db.prepare("PRAGMA table_info(hero_trust_challenges)").all().map(row=>row.name));
+assert.equal(challengeColumns.has("audit_event_id"),true);
 const tenantColumns=new Set(db.prepare("PRAGMA table_info(hero_trust_tenants)").all().map(row=>row.name));
 const keyColumns=new Set(db.prepare("PRAGMA table_info(hero_trust_tenant_api_keys)").all().map(row=>row.name));
 const auditColumns=new Set(db.prepare("PRAGMA table_info(hero_trust_operator_audit)").all().map(row=>row.name));
@@ -22,7 +24,7 @@ assert.equal(tenantColumns.has("operator_event_id"),true);
 assert.equal(keyColumns.has("operator_event_id"),true);
 assert.equal(auditColumns.has("resource_id"),true);
 const indexes=new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='index'").all().map(row=>row.name));
-assert.equal(indexes.has("idx_ht_rate_limits_expiry"),true);
+assert.equal(indexes.has("idx_ht_rate_limits_expiry"),true);\nassert.equal(indexes.has("idx_ht_challenge_audit_event"),true);
 assert.equal(indexes.has("idx_ht_operator_audit_resource_time"),true);
 db.close();
 console.log("HERO TRUST full migration chain tests passed");
