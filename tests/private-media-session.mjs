@@ -42,6 +42,7 @@ assert.throws(() => transitionPrivateMediaSession(created, "deleted", {
   now: 2000, deletionConfirmed: true
 }));
 assert.throws(() => transitionPrivateMediaSession(created, "processing", { now: 2000 }));
+assert.throws(() => transitionPrivateMediaSession(uploaded, "validated", { now: 1999 }), /transition time/);
 assert.throws(() => transitionPrivateMediaSession(created, "deletion_pending", {
   now: 2000, deletionReason: "unknown"
 }));
