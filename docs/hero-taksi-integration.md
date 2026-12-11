@@ -73,3 +73,22 @@ HERO TRUST remains responsible for:
 - Existing identity workflow notes: `docs/driver-shifts-identity.md`.
 - HERO TRUST API contract: `docs/hero-trust-openapi.yaml`.
 - HERO TRUST delivery gates: `docs/delivery-roadmap.md`.
+
+
+## Staged HeroTaksi bridge status (11 December 2026)
+
+The HeroTaksi repository `Atici69/hoptaksi` now has a draft integration PR:
+https://github.com/Atici69/hoptaksi/pull/133
+
+That change adds a server-only, feature-flagged challenge request route:
+`POST /api/driver/identity/hero-trust/challenge`.
+
+Current boundaries:
+- It is disabled unless `HERO_TRUST_ENABLED=1` is explicitly configured.
+- It authenticates the driver in HeroTaksi and derives an opaque subject reference using a Worker-held HMAC secret.
+- The tenant API key stays in Worker secret storage; it is never sent to Android/browser clients.
+- It requests a short-lived driver-onboarding challenge only.
+- It does not upload selfies, create media upload permissions, run inference, or approve drivers.
+- The existing encrypted selfie + manual administrator review flow remains unchanged.
+
+The bridge is code preparation, not a live integration. It must remain disabled until the HERO TRUST Worker/API, tenant key, Cloudflare secrets, private media pipeline, trusted inference provider, privacy/legal review, and production security gates are complete.
