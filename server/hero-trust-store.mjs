@@ -53,6 +53,48 @@ export async function insertChallenge(db, {
  * Atomic compare-and-set: exactly one concurrent request can consume a challenge.
  * A consumed challenge remains consumed if later persistence fails (fail closed).
  */
+/**
+ * Persist a newly issued challenge and its audit event in one D1 batch.
+ * D1 executes batch statements transactionally: if either statement fails,
+ * neither row is committed. The migration marker ties the audit row to this
+ * exact challenge insert without storing the challenge secret.
+ */
+export async function insertChallengeWithAudit(db, {
+  challenge, tenantId, subjectId, purpose = "identity", eventId,
+  now = Date.now(), cryptoApi = globalThis.crypto
+} = {}) {
+  if (!isGeneratedLivenessChallenge(challenge)) {
+    throw new Error("Only server-generated liveness challenges can be persisted");
+  }
+  if (!Number.isFinite(now) || !Number.isFinite(challenge.issuedAt) ||
+      !Number.isFinite(challenge.expiresAt) || challenge.issuedAt > now ||
+      challenge.expiresAt <= now || challenge.expiresAt - challenge.issuedAt > 180_000) {
+    throw new TypeError("Invalid or expired challenge");
+  }
+  const tenant = requiredCode(tenantId, "tenantId", 128);
+  const subject = requiredCode(subjectId, "subjectId", 128);
+  const purposeValue = requiredCode(purpose, "purpose", 80);
+  const auditId = requiredCode(eventId, "eventId", 128);
+  const challengeHash = await hashChallengeId(challenge.id, cryptoApi);
+  const results = await db.batch([
+    db.prepare(`INSERT INTO hero_trust_challenges
+      (challenge_hash, tenant_id, subject_id, purpose, issued_at, expires_at, consumed_at, created_at, audit_event_id)
+      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
+      .bind(challengeHash, tenant, subject, purposeValue, challenge.issuedAt, challenge.expiresAt, now, auditId),
+    db.prepare(`INSERT INTO hero_trust_audit
+      (event_id, tenant_id, subject_id, verification_id, event_type, reason_code, created_at)
+      SELECT ?, ?, ?, NULL, 'challenge_created', 'challenge_issued', ?
+      WHERE EXISTS (SELECT 1 FROM hero_trust_challenges
+        WHERE challenge_hash = ? AND tenant_id = ? AND subject_id = ? AND audit_event_id = ?)`)
+      .bind(auditId, tenant, subject, now, challengeHash, tenant, subject, auditId)
+  ]);
+  if (Number(results?.[0]?.meta?.changes ?? 0) !== 1 ||
+      Number(results?.[1]?.meta?.changes ?? 0) !== 1) {
+    throw new Error("Challenge and audit persistence was incomplete");
+  }
+  return Object.freeze({ challengeHash, tenantId: tenant, subjectId: subject, expiresAt: challenge.expiresAt });
+}
+
 export async function consumeChallenge(db, {
   challengeId, tenantId, subjectId, purpose = "identity", now = Date.now(), cryptoApi = globalThis.crypto
 } = {}) {
