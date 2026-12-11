@@ -78,7 +78,7 @@ Exit gate: least-privilege operator workflow and operational runbooks are tested
 
 ## Phase 6 — SDK and Hero Taksi integration
 
-1. Publish a server-side integration contract and minimal backend SDK/client; never embed tenant credentials in APKs.
+1. [x] Publish a server-side integration contract and minimal Node.js backend SDK/client; never embed tenant credentials in APKs. The SDK enforces HTTPS for non-local origins, bounded timeouts and responses, no automatic retries, opaque subject-reference validation and sanitized errors.
 2. Connect Hero Taksi backend to challenge creation and verification status APIs.
 3. Keep end-user identity/subject binding on the authenticated Hero Taksi backend.
 4. Add driver onboarding capture UX and admin manual-review/status UX; do not silently auto-approve.
@@ -151,3 +151,12 @@ Update this document as each item is implemented and verified. Mark an item comp
 - Timeout covers both response headers and body consumption. Provider errors and exception text are replaced with generic fail-closed outcomes.
 - Added synthetic tests for successful envelope transport, no retry, timeout, network failure, non-2xx, content-type, malformed/extra/oversized response and invalid configuration.
 - This transport is not wired to the public Worker route. No inference provider, secret, signer, model or media storage is configured. A shared/durable circuit breaker, signed model provenance and independent model evaluation remain pending.
+
+
+## Verified execution update — Node.js server SDK
+
+- Added `sdk/node-client.mjs` with challenge creation and tenant/subject-scoped verification-status reads.
+- Added `tests/node-client.mjs` covering request headers and payload, subject/purpose validation, HTTPS enforcement, status reads and fail-closed no-retry behavior.
+- Added `docs/node-sdk.md` with server-only credential handling and the current API limitations.
+- GitHub Actions run [#178](https://github.com/Atici69/hero-trust/actions/runs/48875819912) passed syntax checks and the complete test suite at commit `153dfabbad84f6a85ae6c11c3881f0544526ce53`.
+- This SDK is a reusable integration component, not a live Hero Taksi connection. No tenant key, deployed endpoint or production integration is configured.
