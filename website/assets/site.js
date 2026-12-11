@@ -13,7 +13,7 @@ if(slides.length){
  const show=(index)=>{
   current=(index+slides.length)%slides.length;
   slides.forEach((slide,i)=>{const active=i===current;slide.classList.toggle("is-active",active);slide.setAttribute("aria-hidden",String(!active));});
-  if(track)track.style.transform="translateX(-"+(current*100)+"%)";
+  if(track)track.style.transform="translate3d(-"+(current*100)+"%,0,0)";
   dots.forEach((dot,i)=>{const active=i===current;dot.classList.toggle("is-active",active);if(active)dot.setAttribute("aria-current","true");else dot.removeAttribute("aria-current");});
   if(status)status.textContent=String(current+1).padStart(2,"0")+" / "+String(slides.length).padStart(2,"0");
  };
