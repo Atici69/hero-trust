@@ -1,0 +1,29 @@
+name: HERO TRUST tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax checks
+        run: |
+          node --check server/hero-trust.mjs
+          node --check server/hero-trust-store.mjs
+          node --check tests/hero-trust-unit.mjs
+          node --check tests/hero-trust-store.mjs
+      - name: Signed evidence and challenge policy
+        run: node tests/hero-trust-unit.mjs
+      - name: SQLite persistence, tenant isolation and replay tests
+        run: node --disable-warning=ExperimentalWarning tests/hero-trust-store.mjs
