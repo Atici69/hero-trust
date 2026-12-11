@@ -147,6 +147,87 @@ export async function insertVerification(db, {
   return Object.freeze({ verificationId, status: decision.status, reason: decision.reason });
 }
 
+/**
+ * Atomically consume a challenge, persist the signed-evidence decision and
+ * append its audit event. The per-transaction consumption marker prevents a
+ * previously consumed challenge (including one consumed at the same clock
+ * millisecond) from being mistaken for the challenge consumed by this batch.
+ *
+ * D1 batch is transactional: any SQL error, including an audit insert failure,
+ * rolls back all three writes. A zero-row conditional update produces zero
+ * downstream inserts and is rejected after the batch without changing state.
+ */
+export async function recordVerificationAtomically(db, {
+  verificationId, eventId, tenantId, subjectId, purpose = "identity",
+  evidence, now = Date.now()
+} = {}) {
+  if (!isVerifiedInferenceEvidence(evidence)) {
+    throw new Error("Only verifier-created signed evidence can be persisted");
+  }
+  if (!Number.isFinite(now) || !Number.isFinite(evidence.issuedAt) ||
+      !Number.isFinite(evidence.expiresAt) || evidence.expiresAt <= now ||
+      evidence.expiresAt <= evidence.issuedAt || evidence.expiresAt - evidence.issuedAt > 120_000) {
+    throw new TypeError("Invalid or expired evidence time range");
+  }
+
+  const tenant = requiredCode(tenantId, "tenantId", 128);
+  const subject = requiredCode(subjectId, "subjectId", 128);
+  const purposeValue = requiredCode(purpose, "purpose", 80);
+  const verification = requiredCode(verificationId, "verificationId", 128);
+  const auditId = requiredCode(eventId, "eventId", 128);
+  const issuer = requiredCode(evidence.issuer, "issuer", 200);
+  if (evidence.subject !== subject) {
+    throw new Error("Evidence subject does not match authenticated subject");
+  }
+
+  const challengeHash = await hashChallengeId(evidence.challengeId);
+  const decision = evaluateEvidence(evidence);
+  if (decision.status !== "approved" && decision.status !== "manual_review") {
+    throw new Error("Evidence did not produce a persistable decision");
+  }
+
+  const results = await db.batch([
+    db.prepare(`UPDATE hero_trust_challenges
+      SET consumed_at = ?, consumption_event_id = ?
+      WHERE challenge_hash = ? AND tenant_id = ? AND subject_id = ? AND purpose = ?
+        AND consumed_at IS NULL AND issued_at <= ? AND expires_at > ?`)
+      .bind(now, auditId, challengeHash, tenant, subject, purposeValue, now, now),
+    db.prepare(`INSERT INTO hero_trust_verifications
+      (verification_id, challenge_hash, tenant_id, subject_id, status, reason_code,
+       inference_issuer, liveness_model_version, face_model_version,
+       evidence_issued_at, evidence_expires_at, created_at)
+      SELECT ?, c.challenge_hash, c.tenant_id, c.subject_id, ?, ?, ?, ?, ?, ?, ?, ?
+      FROM hero_trust_challenges c
+      WHERE c.challenge_hash = ? AND c.tenant_id = ? AND c.subject_id = ?
+        AND c.purpose = ? AND c.consumption_event_id = ? AND c.consumed_at = ?`)
+      .bind(verification, decision.status, decision.reason, issuer,
+        requiredCode(evidence.liveness.modelVersion, "livenessModelVersion", 100),
+        requiredCode(evidence.faceMatch.modelVersion, "faceModelVersion", 100),
+        evidence.issuedAt, evidence.expiresAt, now,
+        challengeHash, tenant, subject, purposeValue, auditId, now),
+    db.prepare(`INSERT INTO hero_trust_audit
+      (event_id, tenant_id, subject_id, verification_id, event_type, reason_code, created_at)
+      SELECT ?, v.tenant_id, v.subject_id, v.verification_id,
+        'verification_recorded', v.reason_code, ?
+      FROM hero_trust_verifications v
+      WHERE v.verification_id = ? AND v.challenge_hash = ?
+        AND v.tenant_id = ? AND v.subject_id = ?`)
+      .bind(auditId, now, verification, challengeHash, tenant, subject)
+  ]);
+
+  const changes = results.map(result => Number(result?.meta?.changes ?? result?.changes ?? 0));
+  if (changes.length !== 3 || changes.some(count => count !== 1)) {
+    throw new Error("Verification transaction did not consume, persist and audit exactly one record");
+  }
+  return Object.freeze({
+    verificationId: verification,
+    status: decision.status,
+    reason: decision.reason,
+    challengeHash,
+    auditEventId: auditId
+  });
+}
+
 export async function insertAuditEvent(db, {
   eventId, tenantId, subjectId, verificationId = null, eventType, reasonCode, now = Date.now()
 } = {}) {
