@@ -111,7 +111,7 @@ Exit gate: all critical/high findings resolved, qualified legal/privacy approval
 - Expired orphaned challenge cleanup is implemented behind the optional `CHALLENGE_RETENTION_MS` setting; the setting remains unset until an approved retention period exists.
 - `POST /v1/verifications` intentionally returns `503 inference_not_configured`; the new atomic persistence primitive is not exposed as a public decision route.
 - Private-media pipeline architecture and release tests are specified, but provider selection, storage, upload signing and processing remain unimplemented.
-- No live inference service, private media pipeline, Cloudflare account configuration, deployed endpoint, operator UI, KVKK approval or Hero Taksi integration is claimed complete.
+- No live inference service or signer, private media pipeline, Cloudflare account configuration, deployed endpoint, operator UI, KVKK approval or Hero Taksi integration is claimed complete.
 
 ## Verified execution update — 2026-12-11
 
@@ -138,3 +138,5 @@ Update this document as each item is implemented and verified. Mark an item comp
 - GitHub Actions run #152 passed syntax checks and the full test suite for the initial atomic verification primitive. The follow-up challenge/evidence time-window hardening is being validated in the next CI run.
 
 - GitHub Actions run #158 passed the full suite for the atomic persistence/idempotency changes. Trusted inference key-registry implementation and tests are now added; their CI run is pending.
+
+- GitHub Actions run #162 passed syntax checks and the full Node.js 22 suite, including trusted inference key registry and rotation tests, at commit `5d83180fe46cb3b3e8c70f318b0e56e8dc763626`.
