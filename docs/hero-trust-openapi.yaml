@@ -69,7 +69,20 @@ paths:
           required: true
           schema: { type: string }
       responses:
-        "200": { description: Verification status }
+        "200":
+          description: Verification status for the authenticated tenant and subject
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verification_id, status, reason_code, created_at]
+                properties:
+                  verification_id: { type: string }
+                  status:
+                    type: string
+                    enum: [pending_review, manual_review, approved, rejected]
+                  reason_code: { type: string }
+                  created_at: { type: string, format: date-time }
         "401": { description: Invalid tenant credentials or scope }
         "404": { description: Not found within the authenticated tenant and subject }
 components:
