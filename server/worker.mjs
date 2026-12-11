@@ -8,6 +8,11 @@
 import { authenticateTenantRequest } from "./tenant-auth.mjs";
 import { createLivenessChallenge } from "./hero-trust.mjs";
 import { insertChallenge, insertAuditEvent } from "./hero-trust-store.mjs";
+import { verifyOperatorAccessRequest } from "./operator-auth.mjs";
+import {
+  provisionTenant, changeTenantStatus, issueTenantKey, revokeTenantKey,
+  listTenants, listOperatorAuditEvents
+} from "./operator-services.mjs";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const PURPOSES = new Set(["driver_onboarding", "passenger_identity"]);
@@ -40,6 +45,85 @@ async function readJson(request, maxBytes = 2048) {
 
 function safeId(prefix) {
   return prefix + "_" + crypto.randomUUID().replace(/-/g, "");
+}
+
+function exactKeys(value, allowed) {
+  return value && typeof value === "object" && !Array.isArray(value) &&
+    Object.keys(value).every(key => allowed.includes(key));
+}
+
+function requestedLimit(url) {
+  const raw = url.searchParams.get("limit");
+  if (raw === null) return 50;
+  if (!/^(?:[1-9][0-9]?)$|^100$/.test(raw)) return null;
+  return Number(raw);
+}
+
+async function operatorRequest(request, env, url) {
+  const claims = await verifyOperatorAccessRequest(request, env);
+  if (!claims) return json({ error: "unauthorized" }, 401);
+  const path = url.pathname;
+  const limit = requestedLimit(url);
+  if ((path === "/operator/v1/tenants" || path === "/operator/v1/audit") && limit === null) {
+    return json({ error: "invalid_limit" }, 400);
+  }
+  try {
+    if (request.method === "GET" && path === "/operator/v1/tenants") {
+      return json({ tenants: await listTenants(env.DB, env, claims, { limit }) });
+    }
+    if (request.method === "POST" && path === "/operator/v1/tenants") {
+      const body = await readJson(request, 4096);
+      if (!exactKeys(body, ["tenant_id", "name"]) ||
+          !validCode(body.tenant_id) || typeof body.name !== "string") {
+        return json({ error: "invalid_request" }, 400);
+      }
+      const tenant = await provisionTenant(env.DB, env, claims, {
+        tenantId: body.tenant_id, name: body.name
+      });
+      return json({ tenant }, 201);
+    }
+    if (request.method === "GET" && path === "/operator/v1/audit") {
+      return json({ events: await listOperatorAuditEvents(env.DB, env, claims, { limit }) });
+    }
+    const tenantMatch = /^\/operator\/v1\/tenants\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})$/.exec(path);
+    if (request.method === "PATCH" && tenantMatch) {
+      const body = await readJson(request, 2048);
+      if (!exactKeys(body, ["status"]) || !["active", "suspended"].includes(body.status)) {
+        return json({ error: "invalid_request" }, 400);
+      }
+      const changed = await changeTenantStatus(env.DB, env, claims, {
+        tenantId: tenantMatch[1], status: body.status
+      });
+      return json({ tenant_id: tenantMatch[1], status: body.status, changed });
+    }
+    const keyMatch = /^\/operator\/v1\/tenants\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/keys$/.exec(path);
+    if (request.method === "POST" && keyMatch) {
+      const body = await readJson(request, 2048);
+      if (!exactKeys(body, ["key_id", "scopes", "expires_at"]) ||
+          !validCode(body.key_id) || !Array.isArray(body.scopes) ||
+          (body.expires_at !== undefined && body.expires_at !== null &&
+            (!Number.isSafeInteger(body.expires_at) || body.expires_at <= Date.now()))) {
+        return json({ error: "invalid_request" }, 400);
+      }
+      const key = await issueTenantKey(env.DB, env, claims, {
+        tenantId: keyMatch[1], keyId: body.key_id, scopes: body.scopes,
+        expiresAt: body.expires_at ?? null
+      });
+      return json({ key }, 201);
+    }
+    const revokeMatch = /^\/operator\/v1\/tenants\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/keys\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})$/.exec(path);
+    if (request.method === "DELETE" && revokeMatch) {
+      const revoked = await revokeTenantKey(env.DB, env, claims, {
+        tenantId: revokeMatch[1], keyId: revokeMatch[2]
+      });
+      return revoked ? json({ revoked: true }) : json({ error: "not_found" }, 404);
+    }
+    return json({ error: "not_found" }, 404);
+  } catch (error) {
+    if (error?.status === 403) return json({ error: "forbidden" }, 403);
+    if (error instanceof TypeError) return json({ error: "invalid_request" }, 400);
+    return json({ error: "operator_operation_failed" }, 503);
+  }
 }
 
 async function createChallenge(request, env) {
@@ -98,6 +182,9 @@ async function getVerification(request, env, verificationId) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/operator/v1/")) {
+      return operatorRequest(request, env, url);
+    }
     if (request.method === "GET" && url.pathname === "/healthz") {
       return json({ service: "HERO TRUST", status: "ok", api_version: "v1" });
     }
