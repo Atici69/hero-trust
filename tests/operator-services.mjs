@@ -32,7 +32,7 @@ const db = {
 const originalPrepare=db.prepare;
 db.prepare=(sql)=>{const s=originalPrepare(sql);s.sql=sql;const bind=s.bind;s.bind=function(...args){bind.apply(this,args);this.args=args;return this;};return s;};
 const env={OPERATOR_PERMISSIONS:JSON.stringify({
-  "operator-admin":["tenant:manage","tenant:key:issue","tenant:key:revoke"],
+  "operator-admin":["tenant:manage","tenant:key:issue","tenant:key:revoke","audit:read"],
   "operator-read":["tenant:read"]
 })};
 const admin={subject:"operator-admin"}, reader={subject:"operator-read"};
