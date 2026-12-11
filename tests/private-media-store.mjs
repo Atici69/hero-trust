@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { createPrivateMediaSession } from "../server/private-media-session.mjs";
+import { sweepPrivateMediaDeletions } from "../server/private-media-sweep.mjs";
 import {
   insertPrivateMediaSession, getPrivateMediaSession, transitionStoredPrivateMediaSession,
   expireStoredPrivateMediaSession, listExpiredPrivateMediaSessions, listDuePrivateMediaDeletions,
@@ -92,5 +93,35 @@ const raced = await Promise.all([
 assert.equal(raced.filter(Boolean).length, 1);
 assert.equal((await getPrivateMediaSession(db, { tenantId: "tenant_demo", sessionId: raceSeed.sessionId })).state, "uploaded");
 await assert.rejects(listDuePrivateMediaDeletions(db, { now: 1, limit: 101 }), /Invalid limit/);
+const sweepSeed = createPrivateMediaSession({
+  sessionId: "session_sweep_0123456789abc",
+  objectKey: "object_sweep_0123456789abc",
+  tenantId: "tenant_demo", createdAt: 4000, expiresAt: 5000
+});
+await insertPrivateMediaSession(db, sweepSeed);
+let bucketCalls = 0;
+const fakeBucket = {
+  async delete(key) {
+    bucketCalls++;
+    assert.equal(key, sweepSeed.objectKey);
+    if (bucketCalls === 1) throw new Error("synthetic provider failure detail");
+  }
+};
+const noBucket = await sweepPrivateMediaDeletions(db, { now: 5000 });
+assert.equal(noBucket.enabled, false);
+const firstSweep = await sweepPrivateMediaDeletions(db, { bucket: fakeBucket, now: 5000 });
+assert.equal(firstSweep.expiredQueued, 1);
+assert.equal(firstSweep.deleted, 0);
+assert.equal(firstSweep.retriesScheduled, 1);
+assert.ok(!JSON.stringify(firstSweep).includes("synthetic provider failure detail"));
+const retryRow = await getPrivateMediaSession(db, { tenantId: "tenant_demo", sessionId: sweepSeed.sessionId });
+assert.equal(retryRow.state, "deletion_pending");
+assert.equal((await listDuePrivateMediaDeletions(db, { now: 64999 })).length, 0);
+const secondSweep = await sweepPrivateMediaDeletions(db, { bucket: fakeBucket, now: 65000 });
+assert.equal(secondSweep.deleted, 1);
+assert.equal(secondSweep.retriesScheduled, 0);
+assert.equal((await getPrivateMediaSession(db, { tenantId: "tenant_demo", sessionId: sweepSeed.sessionId })).state, "deleted");
+assert.equal(bucketCalls, 2);
+
 raw.close();
 console.log("private media D1 persistence tests passed");
