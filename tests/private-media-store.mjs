@@ -91,6 +91,6 @@ const raced = await Promise.all([
 ]);
 assert.equal(raced.filter(Boolean).length, 1);
 assert.equal((await getPrivateMediaSession(db, { tenantId: "tenant_demo", sessionId: raceSeed.sessionId })).state, "uploaded");
-assert.throws(() => listDuePrivateMediaDeletions(db, { now: 1, limit: 101 }));
+await assert.rejects(listDuePrivateMediaDeletions(db, { now: 1, limit: 101 }), /Invalid limit/);
 raw.close();
 console.log("private media D1 persistence tests passed");
