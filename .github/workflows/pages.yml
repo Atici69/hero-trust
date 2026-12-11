@@ -5,6 +5,10 @@ on:
     paths:
       - "website/**"
       - ".github/workflows/pages.yml"
+  pull_request:
+    paths:
+      - "website/**"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,11 +28,19 @@ jobs:
           test -s website/index.html
           grep -q '<title>HERO TRUST' website/index.html
           grep -q 'name="viewport"' website/index.html
+      - name: Validate audience paths and disclosures
+        run: |
+          grep -qi 'bireysel kullanıcılar' website/index.html
+          grep -qi 'İşletmenizde güvenli süreçler oluşturun' website/index.html
+          grep -qi 'geliştirme ve demo aşamasındadır' website/index.html
+          grep -qi 'gerçek kimlik doğrulaması başlatılamaz' website/index.html
+          grep -qi 'HERO TAKSİ ilk planlanan entegrasyon örneğidir' website/index.html
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: website
   deploy:
+    if: github.event_name != 'pull_request'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
