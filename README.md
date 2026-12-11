@@ -17,7 +17,7 @@ The repository contains a security and persistence foundation plus an initial te
 - atomic per-subject/per-tenant challenge rate limits with scheduled cleanup handler;
 - API contract, architecture and deployment documentation.
 
-**Not production-ready:** the biometric inference adapter, private media-upload pipeline, operator management UI, production Cloudflare Access/D1/domain configuration, non-production Cloudflare integration verification, official government identity verification, and completed KVKK assessment are not included. Verification submission deliberately returns HTTP 503 until trusted inference is configured. Do not use this foundation to make real-world identity or access decisions.
+**Not production-ready:** the live biometric inference provider/model, private media-upload pipeline, operator management UI, production Cloudflare Access/D1/domain configuration, non-production Cloudflare integration verification, official government identity verification, and completed KVKK assessment are not included. Verification submission deliberately returns HTTP 503 until trusted inference is configured. Do not use this foundation to make real-world identity or access decisions.
 
 ## Development
 
@@ -37,6 +37,7 @@ The persistence and Worker API tests use Node's built-in `node:sqlite` with an i
 - [Private media pipeline design — proposal only](docs/private-media-pipeline-design.md)
 - [Manual review and appeal policy — proposal only](docs/manual-review-policy.md)
 - [Trusted inference key operations — implementation/test baseline only](docs/trusted-inference-key-operations.md)
+- [Inference adapter contract — transport only, not wired](docs/inference-adapter-contract.md)
 - [Data retention and deletion decision register](docs/data-retention-register.md)
 - [API deployment checklist](docs/api-deployment.md)
 - [Operator access security and route contract](docs/operator-access-security.md)
