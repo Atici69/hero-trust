@@ -15,10 +15,10 @@ This roadmap is the execution order for completing HERO TRUST as an independent 
 
 1. Reconcile architecture, API, OpenAPI and deployment documentation with the actual Worker routes.
 2. Review every public and operator route for authentication, authorization, input bounds, error leakage, cache behavior and tenant/subject isolation.
-3. Verify challenge creation, rate-limit accounting, challenge persistence and audit-event consistency under failure and concurrency.
-4. Add pagination/cursor behavior for operator tenant, key and audit listings; keep stable ordering and bounded page sizes.
-5. Add contract tests for malformed JSON, oversized streaming bodies, unsupported methods/content types and unexpected fields.
-6. Run full CI and inspect the final check-run conclusion.
+3. [x] Verify challenge creation and audit-event consistency with a transactional D1 batch and injected audit-write failure.
+4. [x] Add stable, bounded cursor pagination for operator tenant, key and audit listings.
+5. [ ] Extend route contract tests to malformed JSON, oversized streaming bodies, unsupported methods, content types and unexpected fields.
+6. [x] Run full CI and inspect the final check-run conclusion.
 
 Exit gate: all route, store, migration and security regression tests pass; documentation and OpenAPI match the implementation.
 
@@ -102,10 +102,17 @@ Exit gate: all critical/high findings resolved, qualified legal/privacy approval
 - Tenant/key lifecycle routes and audit services exist.
 - D1 migrations and in-memory SQLite tests exist.
 - Rate limiting uses keyed HMAC subject digests.
-- Request JSON is read with a streaming byte limit.
+- Request JSON is read with a streaming byte limit and strict `application/json` media-type validation.
+- Challenge and challenge-audit persistence use one transactional D1 batch with failure-injection coverage.
+- Operator tenant, API-key and audit listings use stable cursor pagination with bounded page sizes.
 - `POST /v1/verifications` intentionally returns `503 inference_not_configured`.
 - No live inference service, private media pipeline, Cloudflare account configuration, deployed endpoint, operator UI, KVKK approval or Hero Taksi integration is claimed complete.
 
-## Execution tracking
+## Verified execution update — 2026-12-11
+
+- Transactional challenge plus audit write, including rollback injection test: complete.
+- Strict JSON media-type enforcement and regression tests: complete.
+- Cursor pagination for tenant, key and audit metadata lists, including continuation and invalid-cursor tests: complete.
+- CI has passed for the code changes; documentation updates are awaiting the current workflow result.
 
 Update this document as each item is implemented and verified. Mark an item complete only when its tests and evidence exist; a design note alone is not implementation.
