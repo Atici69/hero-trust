@@ -1,6 +1,6 @@
 /**
  * Atomic D1 fixed-window rate limiting.
- * Only a SHA-256 digest of the trusted subject is persisted.
+ * Only a keyed HMAC-SHA-256 digest of the trusted subject is persisted.
  */
 const encoder = new TextEncoder();
 
