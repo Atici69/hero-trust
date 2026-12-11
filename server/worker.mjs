@@ -7,7 +7,7 @@
  */
 import { authenticateTenantRequest } from "./tenant-auth.mjs";
 import { createLivenessChallenge } from "./hero-trust.mjs";
-import { insertChallenge, insertAuditEvent } from "./hero-trust-store.mjs";
+import { insertChallengeWithAudit } from "./hero-trust-store.mjs";
 import { verifyOperatorAccessRequest } from "./operator-auth.mjs";
 import { consumeRateLimit } from "./rate-limit.mjs";
 import {
@@ -215,13 +215,9 @@ async function createChallenge(request, env) {
   }
   const challenge = createLivenessChallenge({ now, ttlMs: 90_000 });
   try {
-    await insertChallenge(env.DB, {
+    await insertChallengeWithAudit(env.DB, {
       challenge, tenantId: auth.tenantId, subjectId: subject,
-      purpose: body.purpose, now
-    });
-    await insertAuditEvent(env.DB, {
-      eventId: safeId("evt"), tenantId: auth.tenantId, subjectId: subject,
-      eventType: "challenge_created", reasonCode: "challenge_issued", now
+      purpose: body.purpose, eventId: safeId("evt"), now
     });
   } catch {
     return json({ error: "challenge_creation_failed" }, 503);
