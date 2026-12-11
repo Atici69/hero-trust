@@ -82,6 +82,7 @@ These are release requirements, not claims that the current system is compliant.
 - No private media upload/storage pipeline or deletion worker exists; the provider-neutral design is documented but not implemented.
 - No trusted inference runtime is configured; `POST /v1/verifications` intentionally returns `503 inference_not_configured`.
 - Public Worker database failures now return generic non-cacheable 503 responses; regression tests verify SQL details are not exposed.
+- Manual-review and appeal guardrails are drafted in `docs/manual-review-policy.md`; no review queue or appeal UI is implemented.
 - No operator console, monitoring/alerting, external penetration test or production deployment is claimed complete.
 - Retention schedules, backup expiry, deletion evidence, incident runbooks and privacy/legal approvals are not yet established.
 - Challenge cleanup is configurable and opt-in through `CHALLENGE_RETENTION_MS`; no retention period is assumed. It deletes only expired challenges without dependent verification rows. The organization still must approve the duration, and audit, backup and future media deletion remain separate.
