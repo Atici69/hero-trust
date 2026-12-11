@@ -6,7 +6,7 @@ import { provisionTenant, changeTenantStatus, issueTenantKey, revokeTenantKey } 
 import { authenticateTenantApiKey } from "../server/tenant-auth.mjs";
 
 const raw = new DatabaseSync(":memory:");
-for (const file of ["0002_tenant_api_keys.sql", "0003_tenants.sql", "0004_operator_audit.sql"]) {
+for (const file of ["0002_tenant_api_keys.sql", "0003_tenants.sql", "0004_operator_audit.sql", "0005_operator_event_markers.sql"]) {
   raw.exec(readFileSync(new URL("../migrations/" + file, import.meta.url), "utf8"));
 }
 const db = {
@@ -49,6 +49,7 @@ assert.equal((await authenticateTenantApiKey(db,issued.token,"verification:read"
 assert.equal(await revokeTenantKey(db,env,admin,{tenantId:"tenant-a",keyId:"key-a",now:now+1}),true);
 assert.equal(await authenticateTenantApiKey(db,issued.token,"verification:read",{now:now+2,cryptoApi:webcrypto}),null);
 assert.equal(await changeTenantStatus(db,env,admin,{tenantId:"tenant-a",status:"suspended",now:now+3}),true);
+assert.equal(await changeTenantStatus(db,env,admin,{tenantId:"tenant-a",status:"suspended",now:now+3}),false);
 await assert.rejects(issueTenantKey(db,env,admin,{tenantId:"tenant-a",keyId:"key-b",scopes:["verification:read"],now:now+4,cryptoApi:webcrypto}));
 const events=raw.prepare("SELECT action,actor_subject FROM hero_trust_operator_audit ORDER BY created_at,event_id").all();
 assert.equal(events.length,4);
