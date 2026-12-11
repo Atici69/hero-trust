@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+
+const db=new DatabaseSync(":memory:");
+for(let i=1;i<=7;i++){
+  const name=String(i).padStart(4,"0");
+  db.exec(readFileSync(new URL("../migrations/"+name+"_"+({
+    1:"hero_trust",2:"tenant_api_keys",3:"tenants",4:"operator_audit",
+    5:"operator_event_markers",6:"rate_limits",7:"operator_audit_resource"
+  }[i])+".sql",import.meta.url),"utf8"));
+}
+const tables=new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row=>row.name));
+for(const name of ["hero_trust_challenges","hero_trust_verifications","hero_trust_tenants",
+  "hero_trust_tenant_api_keys","hero_trust_operator_audit","hero_trust_rate_limits"]) {
+  assert.equal(tables.has(name),true,"missing migrated table "+name);
+}
+const tenantColumns=new Set(db.prepare("PRAGMA table_info(hero_trust_tenants)").all().map(row=>row.name));
+const keyColumns=new Set(db.prepare("PRAGMA table_info(hero_trust_tenant_api_keys)").all().map(row=>row.name));
+const auditColumns=new Set(db.prepare("PRAGMA table_info(hero_trust_operator_audit)").all().map(row=>row.name));
+assert.equal(tenantColumns.has("operator_event_id"),true);
+assert.equal(keyColumns.has("operator_event_id"),true);
+assert.equal(auditColumns.has("resource_id"),true);
+const indexes=new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='index'").all().map(row=>row.name));
+assert.equal(indexes.has("idx_ht_rate_limits_expiry"),true);
+assert.equal(indexes.has("idx_ht_operator_audit_resource_time"),true);
+db.close();
+console.log("HERO TRUST full migration chain tests passed");
