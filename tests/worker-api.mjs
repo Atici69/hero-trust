@@ -94,6 +94,20 @@ response = await worker.fetch(request("/v1/challenges", {
 }), env);
 assert.equal(response.status, 400);
 
+// Malformed JSON and unsupported methods fail without creating records.
+response = await worker.fetch(new Request("https://api.herotrust.test/v1/challenges", {
+  method: "POST",
+  headers: {
+    authorization: "Bearer " + issued.token,
+    "x-hero-trust-subject": "driver:malformed",
+    "content-type": "application/json"
+  },
+  body: "{ purpose:"
+}), env);
+assert.equal(response.status, 400);
+response = await worker.fetch(request("/v1/challenges", { method: "GET" }), env);
+assert.equal(response.status, 404);
+
 // JSON endpoints reject missing or non-JSON media types.
 for (const contentType of [null, "text/plain"]) {
   response = await worker.fetch(new Request("https://api.herotrust.test/v1/challenges", {
