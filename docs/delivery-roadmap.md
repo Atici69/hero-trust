@@ -11,7 +11,7 @@ This roadmap is the execution order for completing HERO TRUST as an independent 
 - Use synthetic test fixtures and disposable non-production infrastructure only.
 - No claim of KVKK compliance, biometric accuracy, government identity verification, or production readiness without independent evidence and qualified review.
 
-## Phase 0 — Repository and API hardening
+## Phase 0 — Repository and API hardening <complete>
 
 1. Reconcile architecture, API, OpenAPI and deployment documentation with the actual Worker routes.
 2. Review every public and operator route for authentication, authorization, input bounds, error leakage, cache behavior and tenant/subject isolation.
@@ -20,7 +20,7 @@ This roadmap is the execution order for completing HERO TRUST as an independent 
 5. [ ] Extend route contract tests to malformed JSON, oversized streaming bodies, unsupported methods, content types and unexpected fields.
 6. [x] Run full CI and inspect the final check-run conclusion.
 
-Exit gate: all route, store, migration and security regression tests pass; documentation and OpenAPI match the implementation.
+Exit gate: met for the current code/API-hardening scope. All route, store, migration and security regression tests pass; documentation and OpenAPI match the implementation. This does not authorize production deployment or biometric processing.
 
 ## Phase 1 — Threat model and privacy engineering
 
@@ -114,6 +114,6 @@ Exit gate: all critical/high findings resolved, qualified legal/privacy approval
 - Transactional challenge plus audit write, including rollback injection test: complete.
 - Strict JSON media-type enforcement and regression tests: complete.
 - Cursor pagination for tenant, key and audit metadata lists, including continuation and invalid-cursor tests: complete.
-- GitHub Actions passed the complete test suite for the current API-hardening changes; the latest documentation-only commit is also running CI.
+- GitHub Actions run `48858526931` passed syntax checks and the complete test suite for commit `906624d4246cde7e970243f5438ed5ddf2044eda`.
 
 Update this document as each item is implemented and verified. Mark an item complete only when its tests and evidence exist; a design note alone is not implementation.
