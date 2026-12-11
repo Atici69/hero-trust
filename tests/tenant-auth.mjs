@@ -68,6 +68,6 @@ raw.prepare("UPDATE hero_trust_tenant_api_keys SET scopes_json = ? WHERE key_id 
 assert.equal(await authenticateTenantApiKey(db, otherTenant.token, "verification:read", { now, cryptoApi: webcrypto }), null);
 assert.equal(await setTenantStatus(db, { tenantId: "tenant-beta", status: "suspended", now: now + 4 }), true);
 assert.equal(await authenticateTenantApiKey(db, otherTenant.token, "verification:read", { now: now + 5, cryptoApi: webcrypto }), null);
-assert.throws(() => createTenant(db, { tenantId: "bad id", name: "Invalid", now }));
+await assert.rejects(createTenant(db, { tenantId: "bad id", name: "Invalid", now }));
 raw.close();
 console.log("HERO TRUST tenant API-key tests passed");
