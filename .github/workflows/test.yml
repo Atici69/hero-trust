@@ -23,7 +23,11 @@ jobs:
           node --check server/hero-trust-store.mjs
           node --check tests/hero-trust-unit.mjs
           node --check tests/hero-trust-store.mjs
+          node --check server/tenant-auth.mjs
+          node --check tests/tenant-auth.mjs
       - name: Signed evidence and challenge policy
         run: node tests/hero-trust-unit.mjs
       - name: SQLite persistence, tenant isolation and replay tests
         run: node --disable-warning=ExperimentalWarning tests/hero-trust-store.mjs
+      - name: Tenant API-key lifecycle tests
+        run: node --disable-warning=ExperimentalWarning tests/tenant-auth.mjs
