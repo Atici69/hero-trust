@@ -76,6 +76,8 @@ export async function insertTenantApiKey(db, record) {
     throw new TypeError("Invalid key record");
   }
   const allowed = scopes(record.scopes);
+  const tenantRow = await db.prepare("SELECT status FROM hero_trust_tenants WHERE tenant_id = ? LIMIT 1").bind(tenant).first();
+  if (!tenantRow || tenantRow.status !== "active") throw new Error("Tenant is not active");
   await db.prepare(`INSERT INTO hero_trust_tenant_api_keys
     (key_id, tenant_id, key_hash, scopes_json, created_at, expires_at, revoked_at)
     VALUES (?, ?, ?, ?, ?, ?, NULL)`)
@@ -91,8 +93,10 @@ export async function authenticateTenantApiKey(db, token, requiredScope, {
   let keyHash;
   try { keyHash = await hashTenantApiKey(token, cryptoApi); }
   catch { return null; }
-  const row = await db.prepare(`SELECT key_id, tenant_id, scopes_json, expires_at, revoked_at
-    FROM hero_trust_tenant_api_keys WHERE key_hash = ? LIMIT 1`).bind(keyHash).first();
+  const row = await db.prepare(`SELECT k.key_id, k.tenant_id, k.scopes_json, k.expires_at, k.revoked_at
+    FROM hero_trust_tenant_api_keys k
+    INNER JOIN hero_trust_tenants t ON t.tenant_id = k.tenant_id
+    WHERE k.key_hash = ? AND t.status = ? LIMIT 1`).bind(keyHash, "active").first();
   if (!row || (row.revoked_at !== null && row.revoked_at !== undefined) ||
       (row.expires_at !== null && row.expires_at !== undefined && Number(row.expires_at) <= now)) return null;
   let granted;
