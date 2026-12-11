@@ -80,6 +80,18 @@ assert.equal(response.status, 503);
 assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM hero_trust_challenges").get().n, challengesBeforeFailure);
 assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM hero_trust_audit").get().n, auditsBeforeFailure);
 
+// A real SQLite audit-trigger failure also rolls back the challenge insert.
+raw.exec(`CREATE TRIGGER fail_challenge_audit BEFORE INSERT ON hero_trust_audit
+  WHEN NEW.event_type = 'challenge_created' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
+const challengesBeforeTriggerFailure = raw.prepare("SELECT COUNT(*) AS n FROM hero_trust_challenges").get().n;
+response = await worker.fetch(request("/v1/challenges", {
+  method: "POST", token: issued.token, subject: "driver:trigger-failure",
+  body: { purpose: "driver_onboarding" }
+}), env);
+assert.equal(response.status, 503);
+assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM hero_trust_challenges").get().n, challengesBeforeTriggerFailure);
+raw.exec("DROP TRIGGER fail_challenge_audit");
+
 response = await worker.fetch(request("/v1/challenges", {
   method: "POST", token: issued.token, subject: "driver:1", body: { purpose: "driver_onboarding" }
 }), env);
@@ -88,6 +100,12 @@ const challenge = await response.json();
 assert.equal(typeof challenge.challenge_id, "string");
 assert.equal(challenge.actions.length, 2);
 assert.notEqual(challenge.actions[0], challenge.actions[1]);
+const challengeAudit = raw.prepare(`SELECT c.audit_event_id, a.event_id
+  FROM hero_trust_challenges c JOIN hero_trust_audit a ON a.event_id = c.audit_event_id
+  WHERE c.tenant_id = ? AND c.subject_id = ? ORDER BY c.created_at DESC LIMIT 1`)
+  .get("tenant-test", "driver:1");
+assert.equal(typeof challengeAudit?.audit_event_id, "string");
+assert.equal(challengeAudit?.event_id, challengeAudit?.audit_event_id);
 
 response = await worker.fetch(request("/v1/challenges", {
   method: "POST", token: issued.token, subject: "driver:1", body: { purpose: "admin_override" }
