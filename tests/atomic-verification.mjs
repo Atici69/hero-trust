@@ -106,6 +106,23 @@ assert.equal(auditRow.event_type, "verification_recorded");
 assert.equal(auditRow.verification_id, "verification-atomic-1");
 assert.equal(auditRow.reason_code, verificationRow.reason_code);
 
+// Retrying the exact same committed operation returns the original result.
+const exactRetry = await recordVerificationAtomically(db, {
+  verificationId: "verification-atomic-1", eventId: "audit-verification-1",
+  tenantId: "tenant-a", subjectId: "driver-atomic",
+  purpose: "driver_onboarding", evidence, now
+});
+assert.equal(exactRetry.verificationId, saved.verificationId);
+assert.equal(exactRetry.status, saved.status);
+
+// Reusing the idempotency identity with a different signed decision is rejected.
+const conflictingEvidence = await setupEvidence("driver-atomic", challenge.id, { livenessPassed: false });
+await assert.rejects(recordVerificationAtomically(db, {
+  verificationId: "verification-atomic-1", eventId: "audit-verification-1",
+  tenantId: "tenant-a", subjectId: "driver-atomic",
+  purpose: "driver_onboarding", evidence: conflictingEvidence, now
+}));
+
 // Replay cannot create another verification or audit event.
 await assert.rejects(recordVerificationAtomically(db, {
   verificationId: "verification-atomic-replay", eventId: "audit-verification-replay",
