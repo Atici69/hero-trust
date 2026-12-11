@@ -23,25 +23,31 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Validate static website
+      - name: Validate multi-page corporate website
         run: |
           test -s website/index.html
-          test -s website/admin/index.html
-          grep -q "Yönetim Paneli Önizlemesi" website/admin/index.html
-          grep -q "yalnızca tasarım ve kullanım akışı demosudur" website/admin/index.html
-          grep -q "gerçek veri bağlantısı veya yönetim işlemi bulunmaz" website/admin/index.html
+          test -s website/hizmetlerimiz.html
+          test -s website/cozumlerimiz.html
+          test -s website/sektorler.html
+          test -s website/referanslarimiz.html
+          test -s website/hakkimizda.html
+          test -s website/insan-kaynaklari.html
+          test -s website/iletisim.html
+          test -s website/assets/site.css
+          test -s website/assets/site.js
+          test -s website/assets/hero-trust-logo.svg
           grep -q '<title>HERO TRUST' website/index.html
           grep -q 'name="viewport"' website/index.html
-      - name: Validate audience paths and disclosures
-        run: |
-          grep -qi 'bireysel kullanıcılar' website/index.html
-          grep -qi 'İşletmenizin kimlik kontrolünü kolaylaştırın' website/index.html
-          grep -qi 'geliştirme aşamasındadır' website/index.html
-          grep -qi 'gerçek kullanıcı doğrulaması' website/index.html
-          grep -qi 'HERO TAKSİ' website/index.html
-          grep -qi 'Selfie ve yüz eşleştirme' website/index.html
-          grep -qi 'Canlılık kontrolü' website/index.html
-          grep -qi 'Kimlik belgesi kontrolü' website/index.html
+          grep -q 'HERO TRUST geliştirme aşamasındadır' website/index.html
+          grep -qi 'Selfie ve yüz eşleştirme' website/hizmetlerimiz.html
+          grep -qi 'Canlılık kontrolü' website/hizmetlerimiz.html
+          grep -qi 'Kimlik belgesi kontrolü' website/hizmetlerimiz.html
+          grep -qi 'biyometrik' website/hizmetlerimiz.html
+          grep -qi 'henüz' website/referanslarimiz.html
+          grep -qi 'pozisyon' website/insan-kaynaklari.html
+          grep -qi 'iletişim' website/iletisim.html
+          grep -q 'Hizmetlerimiz' website/index.html
+          grep -q 'Referanslarımız' website/index.html
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
