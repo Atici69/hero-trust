@@ -1,0 +1,110 @@
+/**
+ * HERO TRUST tenant API-key primitives.
+ *
+ * Keys are high-entropy bearer credentials. Only SHA-256 digests are stored.
+ * Issue and revoke keys from trusted operator tooling, never from public clients.
+ */
+const encoder = new TextEncoder();
+const PREFIX = "ht_live_";
+
+function base64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function code(value, name, max = 128) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9:_-]*$/.test(value) || value.length > max) {
+    throw new TypeError("Invalid " + name);
+  }
+  return value;
+}
+
+function scopes(value) {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 20) {
+    throw new TypeError("Invalid scopes");
+  }
+  const normalized = [...new Set(value.map(item => code(item, "scope", 64)))].sort();
+  return normalized;
+}
+
+export async function hashTenantApiKey(token, cryptoApi = globalThis.crypto) {
+  if (typeof token !== "string" || !token.startsWith(PREFIX) ||
+      token.length < 40 || token.length > 128 || !cryptoApi?.subtle) {
+    throw new TypeError("Invalid tenant API key");
+  }
+  const digest = await cryptoApi.subtle.digest("SHA-256", encoder.encode(token));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Creates a one-time display secret and a hash-only persistence record. */
+export async function createTenantApiKey({
+  tenantId, keyId, scopes: requestedScopes, now = Date.now(),
+  expiresAt = null, cryptoApi = globalThis.crypto
+} = {}) {
+  if (!cryptoApi?.getRandomValues || !Number.isFinite(now) ||
+      (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= now))) {
+    throw new TypeError("Invalid API key configuration");
+  }
+  const tenant = code(tenantId, "tenantId");
+  const id = code(keyId, "keyId");
+  const random = new Uint8Array(32);
+  cryptoApi.getRandomValues(random);
+  const token = PREFIX + base64Url(random);
+  const keyHash = await hashTenantApiKey(token, cryptoApi);
+  return Object.freeze({
+    token,
+    record: Object.freeze({
+      keyId: id,
+      tenantId: tenant,
+      keyHash,
+      scopes: Object.freeze(scopes(requestedScopes)),
+      createdAt: now,
+      expiresAt
+    })
+  });
+}
+
+/** Persist only the hash; the plaintext token is returned once to the operator. */
+export async function insertTenantApiKey(db, record) {
+  if (!record || typeof record !== "object") throw new TypeError("Invalid key record");
+  const tenant = code(record.tenantId, "tenantId");
+  const keyId = code(record.keyId, "keyId");
+  const keyHash = code(record.keyHash, "keyHash", 64);
+  if (!/^[a-f0-9]{64}$/.test(keyHash) || !Number.isFinite(record.createdAt) ||
+      (record.expiresAt !== null && !Number.isFinite(record.expiresAt))) {
+    throw new TypeError("Invalid key record");
+  }
+  const allowed = scopes(record.scopes);
+  await db.prepare(`INSERT INTO hero_trust_tenant_api_keys
+    (key_id, tenant_id, key_hash, scopes_json, created_at, expires_at, revoked_at)
+    VALUES (?, ?, ?, ?, ?, ?, NULL)`)
+    .bind(keyId, tenant, keyHash, JSON.stringify(allowed), record.createdAt, record.expiresAt).run();
+}
+
+/** Returns a tenant identity only for an active, unexpired key with the required scope. */
+export async function authenticateTenantApiKey(db, token, requiredScope, {
+  now = Date.now(), cryptoApi = globalThis.crypto
+} = {}) {
+  if (!Number.isFinite(now)) throw new TypeError("Invalid clock");
+  const scope = code(requiredScope, "requiredScope", 64);
+  let keyHash;
+  try { keyHash = await hashTenantApiKey(token, cryptoApi); }
+  catch { return null; }
+  const row = await db.prepare(`SELECT key_id, tenant_id, scopes_json, expires_at, revoked_at
+    FROM hero_trust_tenant_api_keys WHERE key_hash = ? LIMIT 1`).bind(keyHash).first();
+  if (!row || row.revoked_at !== null && row.revoked_at !== undefined ||
+      row.expires_at !== null && row.expires_at !== undefined && Number(row.expires_at) <= now) return null;
+  let granted;
+  try { granted = JSON.parse(row.scopes_json); } catch { return null; }
+  if (!Array.isArray(granted) || !granted.includes(scope)) return null;
+  return Object.freeze({ tenantId: row.tenant_id, keyId: row.key_id, scopes: Object.freeze(granted) });
+}
+
+export async function revokeTenantApiKey(db, { tenantId, keyId, now = Date.now() } = {}) {
+  if (!Number.isFinite(now)) throw new TypeError("Invalid clock");
+  const result = await db.prepare(`UPDATE hero_trust_tenant_api_keys SET revoked_at = ?
+    WHERE tenant_id = ? AND key_id = ? AND revoked_at IS NULL`)
+    .bind(now, code(tenantId, "tenantId"), code(keyId, "keyId")).run();
+  return Number(result?.meta?.changes ?? result?.changes ?? 0) === 1;
+}
