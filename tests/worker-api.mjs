@@ -136,6 +136,14 @@ response = await worker.fetch(request("/v1/challenges", {
 }), env);
 assert.equal(response.status, 401);
 
+response = await worker.fetch(request("/v1/challenges", {
+  method: "POST", token: issued.token, subject: "../unsafe", body: { purpose: "passenger_identity" }
+}), env);
+assert.equal(response.status, 400);
+
+raw.close();
+console.log("HERO TRUST Worker API tests passed");
+
 // Suspending a tenant immediately disables its previously issued key.
 raw.prepare("UPDATE hero_trust_tenants SET status = 'suspended' WHERE tenant_id = ?").run("tenant-test");
 response = await worker.fetch(request("/v1/challenges", {
@@ -144,10 +152,3 @@ response = await worker.fetch(request("/v1/challenges", {
 }), env);
 assert.equal(response.status, 401);
 
-response = await worker.fetch(request("/v1/challenges", {
-  method: "POST", token: issued.token, subject: "../unsafe", body: { purpose: "passenger_identity" }
-}), env);
-assert.equal(response.status, 400);
-
-raw.close();
-console.log("HERO TRUST Worker API tests passed");
