@@ -74,7 +74,7 @@ function response(body = envelope, init = {}) {
       pull() { return new Promise(() => {}); }
     }), { headers: { "content-type": "application/json" } })
   });
-  assert.equal(result.reason, "inference_response_invalid", "a stalled body must time out and fail closed");
+  assert.equal(result.reason, "inference_timeout", "a stalled body must time out and fail closed");
 }
 
 for (const [label, fetchImpl] of [
