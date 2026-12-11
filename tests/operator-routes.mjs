@@ -6,7 +6,7 @@ import worker from "../server/worker.mjs";
 import { clearOperatorJwksCacheForTests } from "../server/operator-auth.mjs";
 
 const raw = new DatabaseSync(":memory:");
-for (const migration of ["0001_hero_trust.sql","0002_tenant_api_keys.sql","0003_tenants.sql","0004_operator_audit.sql","0005_operator_event_markers.sql"]) {
+for (const migration of ["0001_hero_trust.sql","0002_tenant_api_keys.sql","0003_tenants.sql","0004_operator_audit.sql","0005_operator_event_markers.sql", "0007_operator_audit_resource.sql"]) {
   raw.exec(readFileSync(new URL("../migrations/" + migration, import.meta.url), "utf8"));
 }
 const db = {
