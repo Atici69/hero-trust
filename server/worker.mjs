@@ -286,5 +286,23 @@ export default {
     const now = Date.now();
     await env.DB.prepare("DELETE FROM hero_trust_rate_limits WHERE expires_at <= ?")
       .bind(now).run();
+
+    // Challenge retention is a policy decision. Never invent a default period.
+    // When the approved duration is configured, remove only expired challenges
+    // that have no verification record depending on their foreign key.
+    if (env.CHALLENGE_RETENTION_MS !== undefined && env.CHALLENGE_RETENTION_MS !== "") {
+      if (!/^[1-9][0-9]*$/.test(String(env.CHALLENGE_RETENTION_MS))) {
+        throw new TypeError("Invalid CHALLENGE_RETENTION_MS");
+      }
+      const retentionMs = Number(env.CHALLENGE_RETENTION_MS);
+      if (!Number.isSafeInteger(retentionMs) || retentionMs <= 0) {
+        throw new TypeError("Invalid CHALLENGE_RETENTION_MS");
+      }
+      await env.DB.prepare(`DELETE FROM hero_trust_challenges
+        WHERE expires_at <= ?
+          AND NOT EXISTS (SELECT 1 FROM hero_trust_verifications v
+            WHERE v.challenge_hash = hero_trust_challenges.challenge_hash)`)
+        .bind(now - retentionMs).run();
+    }
   }
 };
