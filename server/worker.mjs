@@ -42,7 +42,7 @@ function safeId(prefix) {
   return prefix + "_" + crypto.randomUUID().replace(/-/g, "");
 }
 
-async function createChallenge(request, env, context) {
+async function createChallenge(request, env) {
   const auth = await authenticateTenantRequest(request, env.DB, "verification:create");
   if (!auth) return json({ error: "unauthorized" }, 401);
   const subject = subjectFromRequest(request);
@@ -91,7 +91,7 @@ async function getVerification(request, env, verificationId) {
     verification_id: row.verification_id,
     status: row.status,
     reason_code: row.reason_code,
-    updated_at: new Date(Number(row.created_at)).toISOString()
+    created_at: new Date(Number(row.created_at)).toISOString()
   });
 }
 
