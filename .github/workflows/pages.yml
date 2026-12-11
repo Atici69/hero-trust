@@ -43,7 +43,7 @@ jobs:
           grep -qi 'Selfie ve yüz eşleştirme' website/hizmetlerimiz.html
           grep -qi 'Örnek doğrulama akışını deneyimleyin' website/hizmetlerimiz.html
           grep -qi 'İşletme paneli' website/isletmelere.html
-          grep -qi 'Güven ve gizlilik' website/hakkimizda.html
+          grep -q 'Güven ve gizlilik' website/hakkimizda.html
           grep -qi 'yayın' website/yayinlar.html
           grep -qi 'Canlılık kontrolü' website/hizmetlerimiz.html
           grep -qi 'Kimlik belgesi kontrolü' website/hizmetlerimiz.html
