@@ -2,13 +2,16 @@
 
 ## Status
 
-Partially implemented security foundation. The Worker-side Cloudflare Access JWT verifier, subject-based least-privilege permission checker, and separate metadata-only operator audit table/store are implemented and covered by unit tests. No operator HTTP routes, admin UI, production credentials, or Cloudflare Access configuration are implemented. Tenant provisioning and API-key lifecycle operations remain internal primitives. Do not expose them until every remaining gate below is implemented and tested.
+Implemented in code and CI-tested: Worker-side Cloudflare Access JWT verification, subject-based least-privilege permissions, operator tenant/key lifecycle services, metadata-only audit logging, and Access-guarded operator HTTP routes. No operator browser UI, production credentials, Cloudflare Access application configuration, or production deployment exists. Routes fail closed until Access configuration is supplied. Production use remains blocked on non-production Cloudflare/D1 integration tests, configuration, operational hardening, and legal/security review.
 
 Implemented modules:
 - `server/operator-auth.mjs`: verifies Cloudflare Access RS256 JWTs and exact allowlisted subjects.
 - `server/operator-permissions.mjs`: checks permissions from the server-side `OPERATOR_PERMISSIONS` JSON environment variable.
-- `server/operator-store.mjs` and migration `0004_operator_audit.sql`: append-only operator audit metadata, separate from end-user verification audit events.
-- Tests: `tests/operator-auth.mjs`, `tests/operator-permissions.mjs`, and `tests/operator-store.mjs`.
+- `server/operator-store.mjs`, migrations `0004_operator_audit.sql` and `0005_operator_event_markers.sql`: append-only operator audit metadata correlated to successful mutations.
+- `server/operator-services.mjs`: permission-gated tenant listing/provisioning/status changes, API-key issuance/revocation, and audit listing.
+- `server/worker.mjs`: Access-guarded `/operator/v1/*` routes.
+- `server/rate-limit.mjs`, migration `0006_rate_limits.sql`: atomic per-subject and per-tenant challenge limits; scheduled cleanup handler.
+- Tests: operator JWT, permission, audit, service, route integration, and rate-limit tests in `tests/`.
 
 The permission map is keyed by the verified Access JWT `sub`, not email or request data. Example shape (use real subject IDs only in deployment configuration; do not commit them):
 
@@ -19,7 +22,7 @@ The permission map is keyed by the verified Access JWT `sub`, not email or reque
 }
 ```
 
-These modules are not yet wired into routes. The audit store currently exposes insertion only; operator audit listing and transactional mutation-plus-audit services remain release blockers.
+All operator routes call the JWT verifier before accessing data. Services re-check each required permission. Mutations and matching audit inserts are performed in one D1 batch and use a unique mutation marker to avoid false audit events on no-op operations.
 
 ## Security objective
 
@@ -69,7 +72,7 @@ If an operator browser UI is later added:
 - require explicit confirmation for tenant suspension and key revocation;
 - display a newly issued key only once and warn the operator to store it in an approved secret manager.
 
-## Required tests before routes are enabled
+## Tests and production integration gates
 
 Unit tests must cover missing assertion, malformed JWT, unsupported algorithm, invalid signature, unknown kid; wrong issuer/audience, expired token, future nbf, missing subject; valid signature but non-allowlisted identity/group; missing Access configuration and JWKS retrieval failure (all deny); key rotation with a new kid; tenant credentials rejected on operator routes and Access JWT rejected on tenant routes; each missing operator permission; audit events for successful mutations with no secrets in audit output; and key plaintext returned only at issuance, never by list/read/revoke operations.
 
@@ -77,7 +80,7 @@ Integration tests must run against a non-production Cloudflare Access applicatio
 
 ## Release gate
 
-Do not implement or enable operator routes until the JWT verifier, configuration validation, permission checks, audit trail, rate limits, and tests above are complete. Do not deploy or create real tenant credentials as part of this design-only phase.
+Operator routes are implemented but must remain unavailable for production use until the Cloudflare Access application, Worker variables, D1 migrations, Cron Trigger, and non-production integration tests are configured and verified. Do not create production tenant credentials or expose a production endpoint before those gates pass.
 
 ## Operator lifecycle service status
 
@@ -90,3 +93,34 @@ The following operator-only service functions are implemented in `server/operato
 Every function checks the verified subject against the required server-side permission. Mutations and audit inserts are batched atomically. These are service-layer functions only: they are not exposed through Worker HTTP routes, and there is no operator dashboard. The plaintext API key is returned only to the trusted caller once; it must not be logged or persisted by caller code.
 
 Read-only operator services are also implemented: `listTenants` requires `tenant:read`, and `listOperatorAuditEvents` requires `audit:read`. Both enforce a bounded page size and return only operational metadata; API-key hashes and plaintext credentials are never included.
+
+## Implemented operator HTTP routes
+
+All routes require a valid Cloudflare Access JWT assertion in `cf-access-jwt-assertion`. The Worker independently verifies signature, issuer, audience, expiry, optional not-before, and exact allowlisted subject. Each route then checks its specific permission.
+
+- `GET /operator/v1/tenants` — `tenant:read`
+- `POST /operator/v1/tenants` — `tenant:manage`
+- `PATCH /operator/v1/tenants/{tenant_id}` — `tenant:manage`, body status `active` or `suspended`
+- `POST /operator/v1/tenants/{tenant_id}/keys` — `tenant:key:issue`; key is returned once
+- `DELETE /operator/v1/tenants/{tenant_id}/keys/{key_id}` — `tenant:key:revoke`
+- `GET /operator/v1/audit` — `audit:read`
+
+The Worker environment must provide:
+- `ACCESS_TEAM_DOMAIN`: Cloudflare Access team domain, without scheme.
+- `ACCESS_AUD`: exact audience tag for the Access application.
+- `OPERATOR_SUBJECTS`: comma-separated exact Access JWT `sub` values.
+- `OPERATOR_PERMISSIONS`: JSON map from verified subject to permission arrays.
+
+Example permission map:
+
+```json
+{
+  "verified-subject-id": ["tenant:read", "tenant:manage", "tenant:key:issue", "tenant:key:revoke", "audit:read"]
+}
+```
+
+Never commit real subject IDs or live configuration. Do not place tenant API keys in browser/mobile code. Tenant keys are server-to-server only.
+
+## Rate-limit policy
+
+Challenge issuance is capped at 10 per trusted subject per minute and 120 per tenant per minute. Only a SHA-256 digest of the subject is stored. Apply migration `0006_rate_limits.sql` and configure a Cron Trigger (for example, every 15 minutes) to invoke the Worker scheduled handler, which removes expired counters. Without the Cron Trigger, stale rows remain in D1 even though the rate limits continue to roll over.
