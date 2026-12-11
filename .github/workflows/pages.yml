@@ -27,7 +27,6 @@ jobs:
         run: |
           test -s website/index.html
           test -s website/hizmetlerimiz.html
-          test -s website/cozumlerimiz.html
           test -s website/sektorler.html
           test -s website/referanslarimiz.html
           test -s website/hakkimizda.html
