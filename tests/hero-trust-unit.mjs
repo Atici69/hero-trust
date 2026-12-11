@@ -83,6 +83,17 @@ const evidence = await verifySignedInferenceEvidence({
 assert.equal(evaluateEvidence(evidence).status, "approved");
 assert.equal(evaluateEvidence(evidence).modelVersions.liveness, "live-v1");
 assert.equal(evaluateEvidence(evidence).modelVersions.provenance.modelDigest, "sha256:" + "a".repeat(64));
+const missingProvenancePayload = { ...payload };
+delete missingProvenancePayload.provenance;
+const missingProvenanceText = JSON.stringify(missingProvenancePayload);
+const missingProvenanceSignature = Buffer.from(await webcrypto.subtle.sign(
+  { name: "Ed25519" }, keyPair.privateKey, new TextEncoder().encode(missingProvenanceText)
+)).toString("base64url");
+const missingProvenance = await verifySignedInferenceEvidence({
+  signedPayload: missingProvenanceText, signature: missingProvenanceSignature,
+  publicKeyJwk, expected, now, cryptoApi: webcrypto
+});
+assert.deepEqual(missingProvenance, { status: "pending_review", reason: "incomplete_evidence" });
 
 const wrongAccount = await verifySignedInferenceEvidence({
   signedPayload, signature, publicKeyJwk,
