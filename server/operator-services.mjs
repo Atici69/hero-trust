@@ -128,7 +128,7 @@ function encodePageCursor(kind, createdAt, id) {
   const bytes = new TextEncoder().encode(JSON.stringify({ v: 1, k: kind, t: Number(createdAt), i: id }));
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).split("+").join("-").split("/").join("_").replace(/=+$/g, "");
 }
 
 function decodePageCursor(value, kind) {
