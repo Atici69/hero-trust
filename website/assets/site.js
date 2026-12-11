@@ -1,0 +1,1 @@
+const button=document.querySelector(".menu");const links=document.querySelector(".navlinks");button?.addEventListener("click",()=>{const opened=links.classList.toggle("open");button.setAttribute("aria-expanded",String(opened))});links?.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>{links.classList.remove("open");button?.setAttribute("aria-expanded","false")}));
