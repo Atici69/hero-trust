@@ -16,7 +16,7 @@ async function signedEvidence(keyPair, { issuer = "trusted-inference", audience 
     issuer, audience, subject: claimSubject, challengeId,
     issuedAt: now - 500, expiresAt: now + 30_000,
     liveness: { passed: true, modelVersion: "live-v2" },
-    faceMatch: { passed: true, modelVersion: "face-v3" }
+    faceMatch: { passed: true, modelVersion: "face-v3" },
     provenance: {
       modelArtifactId: "artifact-test-v1",
       modelDigest: "sha256:" + "a".repeat(64),
