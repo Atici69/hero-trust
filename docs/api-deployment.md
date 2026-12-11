@@ -10,6 +10,7 @@ The HTTP adapter is a Cloudflare Worker in `server/worker.mjs`. It requires a D1
 4. `migrations/0004_operator_audit.sql`
 5. `migrations/0005_operator_event_markers.sql`
 6. `migrations/0006_rate_limits.sql`
+7. `migrations/0007_operator_audit_resource.sql`
 
 The repository does not contain a production D1 database ID, Cloudflare account configuration, production domain binding or deployed endpoint. Do not deploy until those values are provisioned in the intended Cloudflare account.
 
