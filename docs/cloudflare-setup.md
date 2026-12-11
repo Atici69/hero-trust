@@ -12,13 +12,13 @@ npx wrangler d1 create hero-trust-prod
 
 Copy the returned database ID into `wrangler.toml`. Keep the D1 binding name exactly `DB`.
 
-Apply all nine migrations to a disposable non-production database first:
+Apply all ten migrations to a disposable non-production database first:
 
 ```sh
 npx wrangler d1 migrations apply hero-trust-prod --remote
 ```
 
-Verify that the migration history includes `0001` through `0009`, including `0009_atomic_verification_consumption.sql`. Run the D1-specific concurrency, replay and rollback checks against that disposable database before considering any production environment. Do not apply migrations to a production database until the database has been backed up and the target account has been verified.
+Verify that the migration history includes `0001` through `0010`, including `0009_atomic_verification_consumption.sql` and `0010_private_media_sessions.sql`. Run the D1-specific concurrency, replay and rollback checks against that disposable database before considering any production environment. Migration `0010` stores only opaque media-session lifecycle metadata and deletion retry scheduling; it does not create a bucket or enable media upload. Do not apply migrations to a production database until the database has been backed up and the target account has been verified.
 
 ## 2. Configure Cloudflare Access
 
