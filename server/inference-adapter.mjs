@@ -103,42 +103,54 @@ export async function requestInferenceEvidence({
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  let response;
+  let timer;
+  const timeoutPromise = new Promise(resolve => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve({ timedOut: true });
+    }, timeoutMs);
+  });
+
   try {
-    response = await fetchImpl(endpoint, {
-      method: "POST",
-      redirect: "error",
-      signal: controller.signal,
-      headers: {
-        "authorization": `Bearer ${bearerToken}`,
-        "content-type": "application/json",
-        "accept": "application/json",
-        "x-hero-trust-request-id": requestId
-      },
-      body: JSON.stringify({
-        protocol: "hero-trust-inference-v1",
-        requestId,
-        tenantId,
-        subject,
-        challengeId,
-        purpose,
-        mediaHandle
-      })
-    });
-  } catch {
-    clearTimeout(timer);
-    return fail(controller.signal.aborted ? "inference_timeout" : "inference_unavailable");
-  }
+    const fetchResult = await Promise.race([
+      fetchImpl(endpoint, {
+        method: "POST",
+        redirect: "error",
+        signal: controller.signal,
+        headers: {
+          "authorization": `Bearer ${bearerToken}`,
+          "content-type": "application/json",
+          "accept": "application/json",
+          "x-hero-trust-request-id": requestId
+        },
+        body: JSON.stringify({
+          protocol: "hero-trust-inference-v1",
+          requestId,
+          tenantId,
+          subject,
+          challengeId,
+          purpose,
+          mediaHandle
+        })
+      }).then(response => ({ response })),
+      timeoutPromise
+    ]);
+    if (fetchResult.timedOut) return fail("inference_timeout");
+    const response = fetchResult.response;
+    if (!response?.ok) {
+      try { await response?.body?.cancel(); } catch {}
+      return fail("inference_unavailable");
+    }
 
-  if (!response?.ok) {
-    clearTimeout(timer);
-    try { await response?.body?.cancel(); } catch {}
-    return fail("inference_unavailable");
-  }
-
-  const envelope = await readBoundedJson(response, MAX_RESPONSE_BYTES);
-  clearTimeout(timer);
+    const readResult = await Promise.race([
+      readBoundedJson(response, MAX_RESPONSE_BYTES).then(envelope => ({ envelope })),
+      timeoutPromise
+    ]);
+    if (readResult.timedOut) {
+      try { await response.body?.cancel(); } catch {}
+      return fail("inference_timeout");
+    }
+    const envelope = readResult.envelope;
   if (!envelope || Object.keys(envelope).sort().join(",") !==
       ["keyId", "signature", "signedPayload"].sort().join(",") ||
       !validOpaque(envelope.keyId, 64) ||
@@ -157,4 +169,7 @@ export async function requestInferenceEvidence({
     signature: envelope.signature,
     signedPayload: envelope.signedPayload
   });
+  } finally {
+    clearTimeout(timer);
+  }
 }
