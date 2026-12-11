@@ -56,8 +56,8 @@ Exit gate: independent security review and documented model evaluation pass; no 
 
 ## Phase 4 — Atomic verification workflow
 
-1. Make challenge issuance, consumption, verification persistence and audit behavior transactionally consistent.
-2. Ensure one challenge can produce at most one accepted verification; test replay and concurrent submissions.
+1. [x] Add a D1 batch primitive that atomically consumes a challenge, persists the verifier-derived decision and inserts the corresponding audit event; the public verification route remains disabled.
+2. [x] Enforce one-time challenge consumption with a unique per-transaction marker and UNIQUE verification challenge; add replay and rollback regression tests. Concurrent Cloudflare D1 integration testing remains pending.
 3. Persist only the minimum verification metadata; keep raw media and derived features outside D1.
 4. Add idempotency and safe retry semantics without allowing duplicate decisions.
 5. Add status transitions, manual-review queue contract and immutable decision/audit history.
@@ -109,7 +109,7 @@ Exit gate: all critical/high findings resolved, qualified legal/privacy approval
 - A provider-neutral private-media pipeline design is documented in `docs/private-media-pipeline-design.md`; no upload or storage implementation is enabled.
 - Manual-review, appeal and uncertain-outcome guardrails are drafted in `docs/manual-review-policy.md`; no review queue or automatic approval is enabled.
 - Expired orphaned challenge cleanup is implemented behind the optional `CHALLENGE_RETENTION_MS` setting; the setting remains unset until an approved retention period exists.
-- `POST /v1/verifications` intentionally returns `503 inference_not_configured`.
+- `POST /v1/verifications` intentionally returns `503 inference_not_configured`; the new atomic persistence primitive is not exposed as a public decision route.
 - Private-media pipeline architecture and release tests are specified, but provider selection, storage, upload signing and processing remain unimplemented.
 - No live inference service, private media pipeline, Cloudflare account configuration, deployed endpoint, operator UI, KVKK approval or Hero Taksi integration is claimed complete.
 
@@ -124,3 +124,12 @@ Exit gate: all critical/high findings resolved, qualified legal/privacy approval
 - GitHub Actions run `48858526931` passed syntax checks and the complete test suite for commit `906624d4246cde7e970243f5438ed5ddf2044eda`.
 
 Update this document as each item is implemented and verified. Mark an item complete only when its tests and evidence exist; a design note alone is not implementation.
+
+
+## Verified execution update — atomic verification foundation
+
+- Added migration `0009_atomic_verification_consumption.sql` with a unique per-consumption event marker.
+- Added `recordVerificationAtomically` to the D1 store. It requires an in-process verifier-created evidence object, verifies tenant/subject/purpose/challenge binding and evidence expiry, derives the decision server-side, then batches challenge consumption, verification insertion and audit insertion.
+- Added `tests/atomic-verification.mjs`: successful approval path, replay rejection, audit-trigger failure rollback, and manual-review outcome.
+- Added the new test and migration-chain assertion to the CI scripts.
+- The public verification endpoint remains fail-closed. This store primitive is not proof of production readiness; concurrent D1 integration tests, trusted inference, private media, privacy/legal approvals and independent review remain outstanding.
