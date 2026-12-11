@@ -56,10 +56,10 @@ const thrown = await attemptPrivateMediaDeletion(pending, {
 });
 assert.equal(thrown.deleted, false);
 assert.equal(thrown.session.state, "deletion_pending");
-assert.throws(() => attemptPrivateMediaDeletion(pending, {
+await assert.rejects(attemptPrivateMediaDeletion(pending, {
   tenantId: "tenant_other", storage: flakyStorage, now: 3000
 }), /not found/);
-assert.throws(() => attemptPrivateMediaDeletion(created, {
+await assert.rejects(attemptPrivateMediaDeletion(created, {
   tenantId: seed.tenantId, storage: flakyStorage, now: 3000
 }), /not pending/);
 console.log("private media deletion retry tests passed");
