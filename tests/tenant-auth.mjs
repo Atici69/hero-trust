@@ -9,6 +9,7 @@ import {
 
 const raw = new DatabaseSync(":memory:");
 raw.exec(readFileSync(new URL("../migrations/0002_tenant_api_keys.sql", import.meta.url), "utf8"));
+raw.exec(readFileSync(new URL("../migrations/0003_tenants.sql", import.meta.url), "utf8"));
 const db = {
   prepare(sql) {
     let args = [];
@@ -20,6 +21,8 @@ const db = {
   }
 };
 const now = 1_800_000_000_000;
+await createTenant(db, { tenantId: "tenant-alpha", name: "Tenant Alpha", now });
+await createTenant(db, { tenantId: "tenant-beta", name: "Tenant Beta", now });
 const issued = await createTenantApiKey({
   tenantId: "tenant-alpha", keyId: "key-alpha-1",
   scopes: ["verification:create", "verification:read"],
@@ -63,5 +66,8 @@ assert.equal(await revokeTenantApiKey(db, { tenantId: "tenant-alpha", keyId: "ke
 
 raw.prepare("UPDATE hero_trust_tenant_api_keys SET scopes_json = ? WHERE key_id = ?").run("not-json", "key-beta-1");
 assert.equal(await authenticateTenantApiKey(db, otherTenant.token, "verification:read", { now, cryptoApi: webcrypto }), null);
+assert.equal(await setTenantStatus(db, { tenantId: "tenant-beta", status: "suspended", now: now + 4 }), true);
+assert.equal(await authenticateTenantApiKey(db, otherTenant.token, "verification:read", { now: now + 5, cryptoApi: webcrypto }), null);
+assert.throws(() => createTenant(db, { tenantId: "bad id", name: "Invalid", now }));
 raw.close();
 console.log("HERO TRUST tenant API-key tests passed");
