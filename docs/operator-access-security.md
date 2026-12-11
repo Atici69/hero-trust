@@ -102,6 +102,7 @@ All routes require a valid Cloudflare Access JWT assertion in `cf-access-jwt-ass
 - `GET /operator/v1/tenants` — `tenant:read`
 - `POST /operator/v1/tenants` — `tenant:manage`
 - `PATCH /operator/v1/tenants/{tenant_id}` — `tenant:manage`, body status `active` or `suspended`
+- `GET /operator/v1/tenants/{tenant_id}/keys` — `tenant:read`; metadata only, never hashes or plaintext
 - `POST /operator/v1/tenants/{tenant_id}/keys` — `tenant:key:issue`; key is returned once
 - `POST /operator/v1/tenants/{tenant_id}/keys/{key_id}/rotate` — requires both `tenant:key:issue` and `tenant:key:revoke`; old key revocation and new key issuance are atomic
 - `DELETE /operator/v1/tenants/{tenant_id}/keys/{key_id}` — `tenant:key:revoke`
