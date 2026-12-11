@@ -41,7 +41,7 @@ assert.equal(authenticated.tenantId, "tenant-alpha");
 assert.equal(authenticated.keyId, "key-alpha-1");
 assert.equal(await authenticateTenantRequest(request(undefined), db, "verification:create", { now, cryptoApi: webcrypto }), null);
 assert.equal(await authenticateTenantRequest(request(issued.token), db, "verification:create", { now, cryptoApi: webcrypto }), null);
-assert.equal(await authenticateTenantRequest(request("Bearer " + issued.token + " "), db, "verification:create", { now, cryptoApi: webcrypto }), null);
+assert.equal(await authenticateTenantRequest({ headers: { get: () => "Bearer " + issued.token + " " } }, db, "verification:create", { now, cryptoApi: webcrypto }), null);
 assert.equal(await authenticateTenantRequest(request("Bearer " + issued.token), db, "verification:admin", { now, cryptoApi: webcrypto }), null);
 
 assert.equal((await authenticateTenantApiKey(db, issued.token, "verification:create", { now, cryptoApi: webcrypto })).tenantId, "tenant-alpha");
