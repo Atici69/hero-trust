@@ -133,3 +133,5 @@ Update this document as each item is implemented and verified. Mark an item comp
 - Added `tests/atomic-verification.mjs`: successful approval path, replay rejection, audit-trigger failure rollback, and manual-review outcome.
 - Added the new test and migration-chain assertion to the CI scripts.
 - The public verification endpoint remains fail-closed. This store primitive is not proof of production readiness; concurrent D1 integration tests, trusted inference, private media, privacy/legal approvals and independent review remain outstanding.
+
+- GitHub Actions run #152 passed syntax checks and the full test suite for the initial atomic verification primitive. The follow-up challenge/evidence time-window hardening is being validated in the next CI run.
