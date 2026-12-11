@@ -78,7 +78,7 @@ The scheduled handler supports an optional Worker variable named `CHALLENGE_RETE
 - Verification-linked challenge records are retained; operator and end-user audit retention is a separate policy and is not changed by this setting.
 - This is not a complete data-subject deletion workflow and does not delete audit history, backups, future media or derived templates.
 
-Do not choose a retention duration merely to make the cleanup test pass. Record the approved value and its owner in the organization's privacy/retention register before configuring the Worker.
+Do not choose a retention duration merely to make the cleanup test pass. Record the approved value and its owner in [`docs/data-retention-register.md`](data-retention-register.md) before configuring the Worker. The repository register is a template, not an approval.
 
 ## 5. Pre-deployment checks
 
