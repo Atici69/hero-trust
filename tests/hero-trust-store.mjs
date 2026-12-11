@@ -1,7 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
-let failures = 0;\nfunction check(name, ok) { if (!ok) failures++; console.log((ok ? "✓ " : "✗ ") + name); }\nfunction summary() { console.log(`\\n${failures} failed`); return failures; }
+let failures = 0;
+function check(name, ok) { if (!ok) failures++; console.log((ok ? "✓ " : "✗ ") + name); }
+function summary() { console.log("\n" + failures + " failed"); return failures; }
+
 import { consumeChallenge, insertAuditEvent, insertChallenge, insertVerification } from "../server/hero-trust-store.mjs";
 import { createLivenessChallenge, verifySignedInferenceEvidence } from "../server/hero-trust.mjs";
 
