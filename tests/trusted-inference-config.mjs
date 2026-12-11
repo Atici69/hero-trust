@@ -17,6 +17,16 @@ async function signedEvidence(keyPair, { issuer = "trusted-inference", audience 
     issuedAt: now - 500, expiresAt: now + 30_000,
     liveness: { passed: true, modelVersion: "live-v2" },
     faceMatch: { passed: true, modelVersion: "face-v3" }
+    provenance: {
+      modelArtifactId: "artifact-test-v1",
+      modelDigest: "sha256:" + "a".repeat(64),
+      modelVersion: "model-test-v1",
+      preprocessingVersion: "preprocess-v1",
+      livenessMethodVersion: "liveness-method-v1",
+      faceComparisonVersion: "face-method-v1",
+      thresholdPolicyVersion: "threshold-v1",
+      evaluationReportVersion: "evaluation-v1"
+    },
   };
   const signedPayload = JSON.stringify(payload);
   const signature = Buffer.from(await webcrypto.subtle.sign(
