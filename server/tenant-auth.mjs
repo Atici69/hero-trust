@@ -24,8 +24,7 @@ function scopes(value) {
   if (!Array.isArray(value) || value.length < 1 || value.length > 20) {
     throw new TypeError("Invalid scopes");
   }
-  const normalized = [...new Set(value.map(item => code(item, "scope", 64)))].sort();
-  return normalized;
+  return [...new Set(value.map(item => code(item, "scope", 64)))].sort();
 }
 
 export async function hashTenantApiKey(token, cryptoApi = globalThis.crypto) {
@@ -48,6 +47,7 @@ export async function createTenantApiKey({
   }
   const tenant = code(tenantId, "tenantId");
   const id = code(keyId, "keyId");
+  const allowedScopes = scopes(requestedScopes);
   const random = new Uint8Array(32);
   cryptoApi.getRandomValues(random);
   const token = PREFIX + base64Url(random);
@@ -58,7 +58,7 @@ export async function createTenantApiKey({
       keyId: id,
       tenantId: tenant,
       keyHash,
-      scopes: Object.freeze(scopes(requestedScopes)),
+      scopes: Object.freeze(allowedScopes),
       createdAt: now,
       expiresAt
     })
@@ -93,13 +93,26 @@ export async function authenticateTenantApiKey(db, token, requiredScope, {
   catch { return null; }
   const row = await db.prepare(`SELECT key_id, tenant_id, scopes_json, expires_at, revoked_at
     FROM hero_trust_tenant_api_keys WHERE key_hash = ? LIMIT 1`).bind(keyHash).first();
-  if (!row || row.revoked_at !== null && row.revoked_at !== undefined ||
-      row.expires_at !== null && row.expires_at !== undefined && Number(row.expires_at) <= now) return null;
+  if (!row || (row.revoked_at !== null && row.revoked_at !== undefined) ||
+      (row.expires_at !== null && row.expires_at !== undefined && Number(row.expires_at) <= now)) return null;
   let granted;
   try { granted = scopes(JSON.parse(row.scopes_json)); } catch { return null; }
   try { code(row.tenant_id, "tenantId"); code(row.key_id, "keyId"); } catch { return null; }
   if (!granted.includes(scope)) return null;
   return Object.freeze({ tenantId: row.tenant_id, keyId: row.key_id, scopes: Object.freeze(granted) });
+}
+
+/**
+ * Framework-neutral Request adapter. The caller must use the returned tenant
+ * context; never accept tenantId or subjectId from request JSON/query params.
+ * Missing, malformed, expired, revoked and under-scoped credentials all fail closed.
+ */
+export async function authenticateTenantRequest(request, db, requiredScope, options = {}) {
+  const authorization = request?.headers?.get?.("authorization");
+  if (typeof authorization !== "string" || authorization.length > 256) return null;
+  const match = /^Bearer (ht_live_[A-Za-z0-9_-]{43})$/.exec(authorization);
+  if (!match) return null;
+  return authenticateTenantApiKey(db, match[1], requiredScope, options);
 }
 
 export async function revokeTenantApiKey(db, { tenantId, keyId, now = Date.now() } = {}) {
