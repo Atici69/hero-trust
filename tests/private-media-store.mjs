@@ -120,6 +120,10 @@ assert.equal((await listDuePrivateMediaDeletions(db, { now: 64999 })).length, 0)
 const secondSweep = await sweepPrivateMediaDeletions(db, { bucket: fakeBucket, now: 65000 });
 assert.equal(secondSweep.deleted, 1);
 assert.equal(secondSweep.retriesScheduled, 0);
+const alreadyDeleted = await confirmStoredPrivateMediaDeletion(db, {
+  tenantId: "tenant_demo", sessionId: sweepSeed.sessionId, now: 66000, storageConfirmed: true
+});
+assert.equal(alreadyDeleted.state, "deleted");
 assert.equal((await getPrivateMediaSession(db, { tenantId: "tenant_demo", sessionId: sweepSeed.sessionId })).state, "deleted");
 assert.equal(bucketCalls, 2);
 
