@@ -28,7 +28,7 @@ function eventId() {
 function auditStatement(db, { id, actorSubject, tenantId, action, reasonCode, now }) {
   return db.prepare(`INSERT INTO hero_trust_operator_audit
     (event_id, actor_subject, tenant_id, action, reason_code, created_at)
-    VALUES (?, ?, ?, ?, ?, ?)`)
+    SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1`)
     .bind(id, actorSubject, tenantId, action, reasonCode, now);
 }
 
