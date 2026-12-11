@@ -35,10 +35,13 @@ jobs:
       - name: Validate audience paths and disclosures
         run: |
           grep -qi 'bireysel kullanıcılar' website/index.html
-          grep -qi 'Uygulamanıza doğrulama altyapısı ekleyin' website/index.html
-          grep -qi 'geliştirme ve demo aşamasındadır' website/index.html
-          grep -qi 'gerçek kimlik doğrulaması başlatılamaz' website/index.html
-          grep -qi 'HERO TAKSİ ilk planlanan entegrasyon örneğidir' website/index.html
+          grep -qi 'İşletmenizin kimlik kontrolünü kolaylaştırın' website/index.html
+          grep -qi 'geliştirme aşamasındadır' website/index.html
+          grep -qi 'henüz gerçek kullanıcı doğrulaması başlatılmayacaktır' website/index.html
+          grep -qi 'HERO TAKSİ' website/index.html
+          grep -qi 'Selfie ve yüz eşleştirme' website/index.html
+          grep -qi 'Canlılık kontrolü' website/index.html
+          grep -qi 'Kimlik belgesi kontrolü' website/index.html
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
