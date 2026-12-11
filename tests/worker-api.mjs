@@ -141,15 +141,6 @@ response = await worker.fetch(request("/v1/challenges", {
 }), env);
 assert.equal(response.status, 400);
 
-// Suspending a tenant immediately disables its previously issued key.
-raw.prepare("UPDATE hero_trust_tenants SET status = 'suspended' WHERE tenant_id = ?").run("tenant-test");
-response = await worker.fetch(request("/v1/challenges", {
-  method: "POST", token: issued.token, subject: "driver:1",
-  body: { purpose: "driver_onboarding" }
-}), env);
-assert.equal(response.status, 401);
-
-
 // A trusted subject is limited to ten challenge issuances per minute.
 for (let i = 0; i < 10; i++) {
   response = await worker.fetch(request("/v1/challenges", {
@@ -171,6 +162,15 @@ raw.prepare(`INSERT INTO hero_trust_rate_limits
   VALUES (?, ?, ?, ?, ?, ?)`).run("tenant-test", "b".repeat(64), "old_bucket", 0, 1, 1);
 await worker.scheduled({ scheduledTime: Date.now() }, env);
 assert.equal(raw.prepare("SELECT COUNT(*) n FROM hero_trust_rate_limits WHERE expires_at <= ?").get(Date.now()).n, 0);
+
+// Suspending a tenant immediately disables its previously issued key.
+raw.prepare("UPDATE hero_trust_tenants SET status = 'suspended' WHERE tenant_id = ?").run("tenant-test");
+response = await worker.fetch(request("/v1/challenges", {
+  method: "POST", token: issued.token, subject: "driver:1",
+  body: { purpose: "driver_onboarding" }
+}), env);
+assert.equal(response.status, 401);
+
 
 raw.close();
 console.log("HERO TRUST Worker API tests passed");
