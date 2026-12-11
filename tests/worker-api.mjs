@@ -94,6 +94,21 @@ response = await worker.fetch(request("/v1/challenges", {
 }), env);
 assert.equal(response.status, 400);
 
+// JSON endpoints reject missing or non-JSON media types.
+for (const contentType of [null, "text/plain"]) {
+  response = await worker.fetch(new Request("https://api.herotrust.test/v1/challenges", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + issued.token,
+      "x-hero-trust-subject": "driver:content-type",
+      ...(contentType ? { "content-type": contentType } : {})
+    },
+    body: JSON.stringify({ purpose: "driver_onboarding" })
+  }), env);
+  assert.equal(response.status, 400);
+}
+
+
 // Enforce the byte limit while streaming, even if Content-Length is absent or false.
 const oversizedBody = JSON.stringify({ purpose: "driver_onboarding", padding: "x".repeat(4096) });
 response = await worker.fetch(new Request("https://api.herotrust.test/v1/challenges", {
