@@ -110,6 +110,7 @@ The Worker environment must provide:
 - `ACCESS_AUD`: exact audience tag for the Access application.
 - `OPERATOR_SUBJECTS`: comma-separated exact Access JWT `sub` values.
 - `OPERATOR_PERMISSIONS`: JSON map from verified subject to permission arrays.
+- `RATE_LIMIT_HMAC_KEY`: 32 random bytes encoded as 64 lowercase hexadecimal characters; used to HMAC trusted subject IDs before storing rate-limit counters.
 
 Example permission map:
 
@@ -123,4 +124,4 @@ Never commit real subject IDs or live configuration. Do not place tenant API key
 
 ## Rate-limit policy
 
-Challenge issuance is capped at 10 per trusted subject per minute and 120 per tenant per minute. Only a SHA-256 digest of the subject is stored. Apply migration `0006_rate_limits.sql` and configure a Cron Trigger (for example, every 15 minutes) to invoke the Worker scheduled handler, which removes expired counters. Without the Cron Trigger, stale rows remain in D1 even though the rate limits continue to roll over.
+Challenge issuance is capped at 10 per trusted subject per minute and 120 per tenant per minute. Only a SHA-256 digest of the subject is stored. Apply migration `0006_rate_limits.sql` and configure a Cron Trigger (for example, every 15 minutes) to invoke the Worker scheduled handler, which removes expired counters. Without the Cron Trigger, stale rows remain in D1 even though the rate limits continue to roll over. Rotating the HMAC key resets active subject buckets; perform rotations deliberately.
