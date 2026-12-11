@@ -29,6 +29,11 @@ The repository does not contain a production D1 database ID, Cloudflare account 
 
 There is no live biometric model, no official government identity lookup, no production tenant provisioning UI and no automatic approval release. Do not use this API to make real-world identity or access decisions yet.
 
+
+## Operator management security
+
+Tenant provisioning and API-key lifecycle primitives are not exposed as HTTP routes. Before adding an operator API or UI, implement the controls and negative tests in [Operator access security design](operator-access-security.md). The intended boundary is Cloudflare Access plus independent Worker-side JWT verification, strict issuer/audience/expiry checks, server-side operator authorization, least-privilege permissions, and append-only audit events. An Access policy alone is not sufficient because direct-origin requests must also be denied by the Worker. Do not create operator routes or provision production tenants until those gates pass.
+
 ## Required before production
 
 - Provision Cloudflare D1 and apply migrations.
