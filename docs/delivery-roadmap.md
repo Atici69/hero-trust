@@ -46,11 +46,12 @@ Exit gate: disposable non-production storage passes all security and deletion te
 ## Phase 3 — Trusted inference adapter
 
 1. [x] Implement a fail-closed trusted Ed25519 key registry with issuer/audience binding and validity windows; document key rotation. Authenticated transport and model provenance remain pending.
-2. Implement a versioned adapter for liveness and face comparison; isolate model runtime from the public Worker.
-3. Verify Ed25519 evidence signatures, issuer, audience, tenant, subject, challenge, timestamps and model versions.
-4. [x] Add verifier-side public-key overlap/expiry/revocation handling and synthetic rotation tests. Service-side key custody, timeout, retry, outage and circuit-breaker behavior remain pending.
-5. Evaluate false accept/reject behavior, demographic performance, spoof resistance and real-device conditions with representative, lawfully sourced test data.
-6. Keep uncertain cases in manual review; do not treat model scores as proof of legal identity.
+2. [x] Add a provider-neutral, versioned server-to-server inference transport contract with HTTPS-only endpoint validation, bearer authentication, bounded response parsing, timeout and no automatic retries; keep it unwired from public routes.
+3. Implement the provider's actual liveness and face-comparison service; isolate model runtime from the public Worker.
+4. Verify Ed25519 evidence signatures, issuer, audience, tenant, subject, challenge, timestamps and signed model provenance.
+5. [x] Add verifier-side public-key overlap/expiry/revocation handling and synthetic rotation tests. The transport has a bounded timeout and no retry; service-side key custody, shared circuit-breaker and operational outage controls remain pending.
+6. Evaluate false accept/reject behavior, demographic performance, spoof resistance and real-device conditions with representative, lawfully sourced test data.
+7. Keep uncertain cases in manual review; do not treat model scores as proof of legal identity.
 
 Exit gate: independent security review and documented model evaluation pass; no automatic approval before the policy and privacy release gates are approved.
 
@@ -140,3 +141,12 @@ Update this document as each item is implemented and verified. Mark an item comp
 - GitHub Actions run #158 passed the full suite for the atomic persistence/idempotency changes. Trusted inference key-registry implementation and tests are now added; their CI run is pending.
 
 - GitHub Actions run #162 passed syntax checks and the full Node.js 22 suite, including trusted inference key registry and rotation tests, at commit `5d83180fe46cb3b3e8c70f318b0e56e8dc763626`.
+
+
+## Verified execution update — inference transport contract
+
+- Added `server/inference-adapter.mjs` as a provider-neutral server-to-server transport primitive. It requires HTTPS, server-held bearer credentials, opaque request context and a bounded timeout; it makes one request only and never retries automatically.
+- Response parsing is streamed and capped at 16 KiB. The envelope must contain exactly `keyId`, `signedPayload` and `signature`; the result remains `unverified` until the separate trusted-key verifier validates it.
+- Timeout covers both response headers and body consumption. Provider errors and exception text are replaced with generic fail-closed outcomes.
+- Added synthetic tests for successful envelope transport, no retry, timeout, network failure, non-2xx, content-type, malformed/extra/oversized response and invalid configuration.
+- This transport is not wired to the public Worker route. No inference provider, secret, signer, model or media storage is configured. A shared/durable circuit breaker, signed model provenance and independent model evaluation remain pending.
