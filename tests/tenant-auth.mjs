@@ -1,15 +1,11 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createTenantApiKey, insertTenantApiKey, authenticateTenantApiKey, revokeTenantApiKey } from "../server/tenant-auth.mjs";
 
 const raw = new DatabaseSync(":memory:");
-raw.exec(`
-CREATE TABLE hero_trust_tenant_api_keys (
-  key_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE,
-  scopes_json TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER, revoked_at INTEGER
-);
-`);
+raw.exec(readFileSync(new URL("../migrations/0002_tenant_api_keys.sql", import.meta.url), "utf8"));
 const db = {
   prepare(sql) {
     let args = [];
