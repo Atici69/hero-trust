@@ -12,7 +12,7 @@ The repository contains a security and persistence foundation plus an initial te
 - operator-only tenant registry with active/suspended status;
 - tenant API-key issuance, SHA-256-only storage, scope checks, expiry and revocation;
 - tenant- and subject-bound challenge creation and verification status lookup routes;
-- Cloudflare Access JWT-guarded operator routes for tenant lifecycle, API-key issue/revoke, and audit listing;
+- Cloudflare Access JWT-guarded operator routes for tenant lifecycle, API-key issue/atomic rotation/revoke, and audit listing;
 - least-privilege operator permissions and mutation-correlated append-only audit events;
 - atomic per-subject/per-tenant challenge rate limits with scheduled cleanup handler;
 - API contract, architecture and deployment documentation.
