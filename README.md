@@ -34,6 +34,7 @@ The persistence and Worker API tests use Node's built-in `node:sqlite` with an i
 - [Architecture and release gates](docs/hero-trust-architecture.md)
 - [API deployment checklist](docs/api-deployment.md)
 - [Operator access security and route contract](docs/operator-access-security.md)
+- [Biometric data protection and retention release gates](docs/biometric-data-protection.md)
 - [Cloudflare setup and deployment template](docs/cloudflare-setup.md)
 - [Wrangler configuration template](wrangler.toml.example)
 - [Draft OpenAPI contract](docs/hero-trust-openapi.yaml)
