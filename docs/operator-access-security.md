@@ -7,7 +7,7 @@ Implemented in code and CI-tested: Worker-side Cloudflare Access JWT verificatio
 Implemented modules:
 - `server/operator-auth.mjs`: verifies Cloudflare Access RS256 JWTs and exact allowlisted subjects.
 - `server/operator-permissions.mjs`: checks permissions from the server-side `OPERATOR_PERMISSIONS` JSON environment variable.
-- `server/operator-store.mjs`, migrations `0004_operator_audit.sql` and `0005_operator_event_markers.sql`: append-only operator audit metadata correlated to successful mutations.
+- `server/operator-store.mjs`, migrations `0004_operator_audit.sql`, `0005_operator_event_markers.sql`, and `0007_operator_audit_resource.sql`: append-only operator audit metadata correlated to successful mutations.
 - `server/operator-services.mjs`: permission-gated tenant listing/provisioning/status changes, API-key issuance/revocation, and audit listing.
 - `server/worker.mjs`: Access-guarded `/operator/v1/*` routes.
 - `server/rate-limit.mjs`, migration `0006_rate_limits.sql`: atomic per-subject and per-tenant challenge limits; scheduled cleanup handler.
