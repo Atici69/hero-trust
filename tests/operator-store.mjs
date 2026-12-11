@@ -5,6 +5,7 @@ import { insertOperatorAuditEvent } from "../server/operator-store.mjs";
 
 const raw = new DatabaseSync(":memory:");
 raw.exec(readFileSync(new URL("../migrations/0004_operator_audit.sql", import.meta.url), "utf8"));
+raw.exec(readFileSync(new URL("../migrations/0007_operator_audit_resource.sql", import.meta.url), "utf8"));
 const db = {
   prepare(sql) {
     let args = [];
