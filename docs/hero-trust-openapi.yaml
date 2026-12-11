@@ -145,6 +145,22 @@ paths:
         "401": { description: Missing or invalid Cloudflare Access JWT }
         "403": { description: Operator lacks tenant:manage permission }
   /operator/v1/tenants/{tenant_id}/keys:
+    get:
+      security:
+        - cloudflareAccess: []
+      summary: List tenant API-key metadata without secret material
+      parameters:
+        - name: tenant_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200": { description: Key IDs, scopes, creation/expiry and revocation metadata; no hashes or plaintext }
+        "401": { description: Missing or invalid Cloudflare Access JWT }
+        "403": { description: Operator lacks tenant:read permission }
     post:
       security:
         - cloudflareAccess: []
