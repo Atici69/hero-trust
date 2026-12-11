@@ -7,6 +7,8 @@ The HTTP adapter is a Cloudflare Worker in `server/worker.mjs`. It requires a D1
 1. `migrations/0001_hero_trust.sql`
 2. `migrations/0002_tenant_api_keys.sql`
 3. `migrations/0003_tenants.sql`
+4. `migrations/0004_operator_audit.sql`
+5. `migrations/0005_operator_event_markers.sql`
 
 The repository does not contain a production D1 database ID, Cloudflare account configuration, production domain binding or deployed endpoint. Do not deploy until those values are provisioned in the intended Cloudflare account.
 
@@ -32,14 +34,14 @@ There is no live biometric model, no official government identity lookup, no pro
 
 ## Operator management security
 
-Tenant provisioning and API-key lifecycle primitives are not exposed as HTTP routes. Before adding an operator API or UI, implement the controls and negative tests in [Operator access security design](operator-access-security.md). The intended boundary is Cloudflare Access plus independent Worker-side JWT verification, strict issuer/audience/expiry checks, server-side operator authorization, least-privilege permissions, and append-only audit events. An Access policy alone is not sufficient because direct-origin requests must also be denied by the Worker. Do not create operator routes or provision production tenants until those gates pass.
+Operator JWT verification, server-side least-privilege permissions, and audited tenant/key lifecycle service functions are implemented and unit-tested. See [Operator access security design](operator-access-security.md). The service layer supports tenant provisioning, activation/suspension, one-time API-key issuance, and key revocation. Mutations and corresponding audit events are written in a D1 batch and correlated by a unique operator event marker. These functions are not exposed as HTTP routes and no operator UI exists. Cloudflare Access configuration, production secrets, route-level integration tests, and deployment are still outstanding. An Access policy alone is not sufficient because direct-origin requests must also be denied by the Worker.
 
 ## Required before production
 
 - Provision Cloudflare D1 and apply migrations.
 - Configure production domain and TLS.
 - Add edge rate limits for tenant and subject; monitor 401/429/5xx.
-- Add operator-authenticated tenant/key management and key rotation.
+- Wire the tested operator service layer to routes guarded by Cloudflare Access JWT verification and permission checks; add route-level integration tests before any production operator access.
 - Implement private, short-lived media upload with strict content limits and deletion policy.
 - Deploy a separately secured inference service; pin Ed25519 public keys in Worker secrets/config.
 - Wire signed evidence verification, atomic challenge consumption and status persistence.
