@@ -1,0 +1,63 @@
+# HERO TRUST — Operator access security design
+
+## Status
+
+Design only. No operator HTTP routes, admin UI, production credentials, or Cloudflare Access configuration are implemented by this document. Tenant provisioning and API-key lifecycle operations remain internal primitives. Do not expose them until every gate below is implemented and tested.
+
+## Security objective
+
+Only explicitly authorized HERO TRUST operators may create, suspend, or reactivate tenants; issue, rotate, and revoke tenant API keys; and inspect tenant-level operational metadata and security audit events.
+
+Tenant API credentials are not operator credentials. A tenant key must never authorize platform-wide administration.
+
+## Recommended identity boundary
+
+Protect a dedicated operator hostname or path with Cloudflare Access and validate the Access JWT again inside the Worker. The Access policy is an outer gate; it does not replace origin-side token verification.
+
+The Worker must:
+1. Require the Cf-Access-Jwt-Assertion header on every operator route.
+2. Verify the JWT signature using the Cloudflare Access team's published JWKS for the configured team domain.
+3. Pin the accepted signing algorithm to RS256; reject none, algorithm substitution, malformed tokens, unknown key IDs, and invalid signatures.
+4. Validate exact issuer, configured application audience, exp, nbf when present, and a non-empty subject.
+5. Authorize the verified identity against a server-side operator allowlist or explicitly configured Access group claim. Never accept operator email, role, tenant ID, or group from request JSON, query parameters, or unverified headers.
+6. Fail closed on missing configuration, JWKS/network errors, invalid claims, or unavailable authorization data. No fallback shared password and no bypass header.
+7. Use bounded JWKS caching and support key rotation by kid. Never log JWTs, assertion headers, API keys, or bearer credentials.
+
+All configuration (team domain, audience, allowed operator identities/groups) must be set outside source control using Worker environment configuration/secrets appropriate to its sensitivity. Never commit live values.
+
+## Route and authorization model
+
+Keep operator routes separate from tenant routes, for example under /operator/v1. Each route must call one common operator-authentication guard before reading or mutating data.
+
+Suggested least-privilege permissions: tenant:read, tenant:manage, tenant:key:issue, tenant:key:revoke, audit:read.
+
+Initially, a single tightly controlled operator group may receive all permissions. Keep the permission model explicit so future roles do not require trusting client-supplied role names.
+
+Mutations must:
+- validate strict JSON schemas and reject unknown fields;
+- use parameterized SQL and server-generated identifiers;
+- enforce tenant state and ownership rules in the service layer;
+- write an append-only audit event with actor subject, action, target tenant/key ID, timestamp, and a short reason code;
+- never include plaintext API keys or raw personal/biometric data in audit records;
+- return a newly issued API key only once, with Cache-Control: no-store; never persist or log its plaintext;
+- make revoke and suspend operations idempotent where practical.
+
+## Browser/admin UI protections
+
+If an operator browser UI is later added:
+- keep it behind the same Cloudflare Access application and Worker-side JWT validation;
+- do not place tenant API keys or operator secrets in browser storage or frontend bundles;
+- protect state-changing requests against CSRF (same-site policy plus origin validation and an anti-CSRF token where cookie-based sessions are used);
+- use restrictive CSP, frame protections, and no permissive CORS;
+- require explicit confirmation for tenant suspension and key revocation;
+- display a newly issued key only once and warn the operator to store it in an approved secret manager.
+
+## Required tests before routes are enabled
+
+Unit tests must cover missing assertion, malformed JWT, unsupported algorithm, invalid signature, unknown kid; wrong issuer/audience, expired token, future nbf, missing subject; valid signature but non-allowlisted identity/group; missing Access configuration and JWKS retrieval failure (all deny); key rotation with a new kid; tenant credentials rejected on operator routes and Access JWT rejected on tenant routes; each missing operator permission; audit events for successful mutations with no secrets in audit output; and key plaintext returned only at issuance, never by list/read/revoke operations.
+
+Integration tests must run against a non-production Cloudflare Access application and a disposable D1 database. Verify that direct-origin requests without a valid Access assertion are denied.
+
+## Release gate
+
+Do not implement or enable operator routes until the JWT verifier, configuration validation, permission checks, audit trail, rate limits, and tests above are complete. Do not deploy or create real tenant credentials as part of this design-only phase.
