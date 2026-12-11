@@ -1,0 +1,74 @@
+name: HERO TRUST website checks
+
+on:
+  pull_request:
+    paths:
+      - "website/**"
+      - ".github/workflows/site-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate HTML structure and public-facing scope
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          html = Path("website/index.html").read_text(encoding="utf-8")
+
+          class Check(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids = set()
+                  self.anchors = []
+                  self.lang = None
+                  self.title_seen = False
+                  self.in_title = False
+                  self.title_text = ""
+
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == "html":
+                      self.lang = attrs.get("lang")
+                  if attrs.get("id"):
+                      self.ids.add(attrs["id"])
+                  if tag == "a" and attrs.get("href", "").startswith("#"):
+                      self.anchors.append(attrs["href"][1:])
+                  if tag == "title":
+                      self.in_title = True
+
+              def handle_endtag(self, tag):
+                  if tag == "title":
+                      self.in_title = False
+                      self.title_seen = True
+
+              def handle_data(self, data):
+                  if self.in_title:
+                      self.title_text += data
+
+          parser = Check()
+          parser.feed(html)
+          parser.close()
+
+          assert parser.lang == "tr", "The page must declare Turkish as its language."
+          assert parser.title_seen and "HERO TRUST" in parser.title_text
+          assert 'name="viewport"' in html
+          assert all(anchor in parser.ids for anchor in parser.anchors), "Broken in-page anchor."
+          for phrase in (
+              "bireysel kullanıcılar",
+              "İşletmenizde güvenli süreçler oluşturun",
+              "geliştirme ve demo aşamasındadır",
+              "gerçek kimlik doğrulaması başlatılamaz",
+              "HERO TAKSİ ilk planlanan entegrasyon örneğidir"
+          ):
+              assert phrase.casefold() in html.casefold(), f"Missing required disclosure/content: {phrase}"
+
+          print(f"Website checks passed: {len(parser.ids)} IDs, {len(parser.anchors)} in-page links.")
+          PY
