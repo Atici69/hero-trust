@@ -35,7 +35,7 @@ jobs:
       - name: Validate audience paths and disclosures
         run: |
           grep -qi 'bireysel kullanıcılar' website/index.html
-          grep -qi 'İşletmenizde güvenli süreçler oluşturun' website/index.html
+          grep -qi 'Uygulamanıza doğrulama altyapısı ekleyin' website/index.html
           grep -qi 'geliştirme ve demo aşamasındadır' website/index.html
           grep -qi 'gerçek kimlik doğrulaması başlatılamaz' website/index.html
           grep -qi 'HERO TAKSİ ilk planlanan entegrasyon örneğidir' website/index.html
