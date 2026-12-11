@@ -27,3 +27,18 @@ if(slides.length){
  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();else start();});
  show(0);start();
 }
+
+
+const careerForm=document.querySelector("#career-form");
+if(careerForm){
+ const feedback=document.querySelector("#career-feedback");
+ careerForm.addEventListener("submit",(event)=>{
+  event.preventDefault();
+  const file=careerForm.querySelector('input[name="cv"]')?.files?.[0];
+  if(!file||file.type!=="application/pdf"||!file.name.toLowerCase().endsWith(".pdf")){
+   if(feedback)feedback.textContent="Lütfen PDF formatında bir CV dosyası seçin.";
+   return;
+  }
+  if(feedback)feedback.textContent="Form arayüzü kontrol edildi. Ancak HERO TRUST'ın resmî başvuru e-posta adresi, güvenli dosya yükleme altyapısı ve KVKK aydınlatma süreci henüz tanımlanmadığı için bilgileriniz gönderilmedi. Bu sayfada gerçek kişisel veri paylaşmayın; başvuru kanalı etkinleştiğinde duyurulacaktır.";
+ });
+}
