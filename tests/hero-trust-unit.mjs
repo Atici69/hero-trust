@@ -33,7 +33,7 @@ assert.deepEqual(evaluateEvidence({
   verifiedBy: "trusted-inference",
   signatureVerified: true,
   liveness: { passed: true, modelVersion: "live-1" },
-  faceMatch: { passed: true, modelVersion: "face-1" }
+  faceMatch: { passed: true, modelVersion: "face-1" },
     provenance: {
       modelArtifactId: "artifact-test-v1",
       modelDigest: "sha256:" + "a".repeat(64),
@@ -60,7 +60,7 @@ const payload = {
   issuedAt: now - 1_000,
   expiresAt: now + 30_000,
   liveness: { passed: true, modelVersion: "live-v1" },
-  faceMatch: { passed: true, modelVersion: "face-v1" }
+  faceMatch: { passed: true, modelVersion: "face-v1" },
     provenance: {
       modelArtifactId: "artifact-test-v1",
       modelDigest: "sha256:" + "a".repeat(64),
