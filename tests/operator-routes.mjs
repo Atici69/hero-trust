@@ -78,6 +78,13 @@ try {
   assert.equal(response.status,201);
   const key=(await response.json()).key;
   assert.match(key.token,/^ht_live_/);
+  response=await worker.fetch(request("/operator/v1/audit",{access:key.token}),env);
+  assert.equal(response.status,401);
+  const accessAsTenant=new Request("https://api.herotrust.test/v1/verifications/not-real",{
+    headers:{authorization:"Bearer "+adminToken,"x-hero-trust-subject":"driver:1"}
+  });
+  response=await worker.fetch(accessAsTenant,env);
+  assert.equal(response.status,401);
   const stored=raw.prepare("SELECT key_hash FROM hero_trust_tenant_api_keys WHERE key_id='route-key'").get();
   assert.equal(stored.key_hash===key.token,false);
 
