@@ -6,6 +6,7 @@ import {
   createTenantApiKey, insertTenantApiKey, authenticateTenantApiKey,
   authenticateTenantRequest, revokeTenantApiKey
 } from "../server/tenant-auth.mjs";
+import { createTenant, setTenantStatus } from "../server/tenant-store.mjs";
 
 const raw = new DatabaseSync(":memory:");
 raw.exec(readFileSync(new URL("../migrations/0002_tenant_api_keys.sql", import.meta.url), "utf8"));
