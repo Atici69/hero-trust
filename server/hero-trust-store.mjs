@@ -190,8 +190,10 @@ export async function recordVerificationAtomically(db, {
     db.prepare(`UPDATE hero_trust_challenges
       SET consumed_at = ?, consumption_event_id = ?
       WHERE challenge_hash = ? AND tenant_id = ? AND subject_id = ? AND purpose = ?
-        AND consumed_at IS NULL AND issued_at <= ? AND expires_at > ?`)
-      .bind(now, auditId, challengeHash, tenant, subject, purposeValue, now, now),
+        AND consumed_at IS NULL AND issued_at <= ? AND expires_at > ?
+        AND issued_at <= ? AND expires_at >= ?`)
+      .bind(now, auditId, challengeHash, tenant, subject, purposeValue,
+        now, now, evidence.issuedAt, evidence.expiresAt),
     db.prepare(`INSERT INTO hero_trust_verifications
       (verification_id, challenge_hash, tenant_id, subject_id, status, reason_code,
        inference_issuer, liveness_model_version, face_model_version,
