@@ -42,8 +42,18 @@ await provisionTenant(db,env,admin,{tenantId:"tenant-a",name:"Partner A",now});
 assert.equal(raw.prepare("SELECT COUNT(*) n FROM hero_trust_operator_audit").get().n,1);
 await assert.rejects(provisionTenant(db,env,admin,{tenantId:"tenant-a",name:"Duplicate",now}));
 assert.equal(raw.prepare("SELECT COUNT(*) n FROM hero_trust_operator_audit").get().n,1);
+raw.exec(`CREATE TRIGGER fail_tenant_audit BEFORE INSERT ON hero_trust_operator_audit
+  WHEN NEW.tenant_id = 'tenant-fail' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
+await assert.rejects(provisionTenant(db,env,admin,{tenantId:"tenant-fail",name:"Rollback Partner",now}));
+assert.equal(raw.prepare("SELECT COUNT(*) n FROM hero_trust_tenants WHERE tenant_id='tenant-fail'").get().n,0);
+raw.exec("DROP TRIGGER fail_tenant_audit");
 const issued=await issueTenantKey(db,env,admin,{tenantId:"tenant-a",keyId:"key-a",scopes:["verification:read"],now,cryptoApi:webcrypto});
 assert.match(issued.token,/^ht_live_/);
+raw.exec(`CREATE TRIGGER fail_key_audit BEFORE INSERT ON hero_trust_operator_audit
+  WHEN NEW.resource_id = 'key-audit-fail' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
+await assert.rejects(issueTenantKey(db,env,admin,{tenantId:"tenant-a",keyId:"key-audit-fail",scopes:["verification:read"],now,cryptoApi:webcrypto}));
+assert.equal(raw.prepare("SELECT COUNT(*) n FROM hero_trust_tenant_api_keys WHERE key_id='key-audit-fail'").get().n,0);
+raw.exec("DROP TRIGGER fail_key_audit");
 assert.equal(raw.prepare("SELECT key_hash FROM hero_trust_tenant_api_keys WHERE key_id='key-a'").get().key_hash===issued.token,false);
 assert.equal((await authenticateTenantApiKey(db,issued.token,"verification:read",{now,cryptoApi:webcrypto})).tenantId,"tenant-a");
 assert.equal(await revokeTenantKey(db,env,admin,{tenantId:"tenant-a",keyId:"key-a",now:now+1}),true);
