@@ -12,7 +12,7 @@ import { verifyOperatorAccessRequest } from "./operator-auth.mjs";
 import { consumeRateLimit } from "./rate-limit.mjs";
 import {
   provisionTenant, changeTenantStatus, issueTenantKey, revokeTenantKey, rotateTenantKey,
-  listTenants, listOperatorAuditEvents
+  listTenants, listOperatorAuditEvents, listTenantKeys
 } from "./operator-services.mjs";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
@@ -65,7 +65,8 @@ async function operatorRequest(request, env, url) {
   if (!claims) return json({ error: "unauthorized" }, 401);
   const path = url.pathname;
   const limit = requestedLimit(url);
-  if ((path === "/operator/v1/tenants" || path === "/operator/v1/audit") && limit === null) {
+  const tenantKeysListMatch = /^\/operator\/v1\/tenants\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/keys$/.exec(path);
+  if ((path === "/operator/v1/tenants" || path === "/operator/v1/audit" || tenantKeysListMatch) && limit === null) {
     return json({ error: "invalid_limit" }, 400);
   }
   try {
@@ -96,6 +97,11 @@ async function operatorRequest(request, env, url) {
         tenantId: tenantMatch[1], status: body.status
       });
       return json({ tenant_id: tenantMatch[1], status: body.status, changed });
+    }
+    if (request.method === "GET" && tenantKeysListMatch) {
+      return json({ keys: await listTenantKeys(env.DB, env, claims, {
+        tenantId: tenantKeysListMatch[1], limit
+      }) });
     }
     const keyMatch = /^\/operator\/v1\/tenants\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/keys$/.exec(path);
     if (request.method === "POST" && keyMatch) {
