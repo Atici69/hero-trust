@@ -8,7 +8,7 @@
     "node": ">=22.5.0"
   },
   "scripts": {
-    "test": "node tests/hero-trust-unit.mjs && node --disable-warning=ExperimentalWarning tests/hero-trust-store.mjs && node --disable-warning=ExperimentalWarning tests/tenant-auth.mjs",
-    "check": "node --check server/hero-trust.mjs && node --check server/hero-trust-store.mjs && node --check server/tenant-auth.mjs && node --check tests/tenant-auth.mjs"
+    "test": "node tests/hero-trust-unit.mjs && node --disable-warning=ExperimentalWarning tests/hero-trust-store.mjs && node --disable-warning=ExperimentalWarning tests/tenant-auth.mjs && node --disable-warning=ExperimentalWarning tests/tenant-store.mjs",
+    "check": "node --check server/hero-trust.mjs && node --check server/hero-trust-store.mjs && node --check server/tenant-auth.mjs && node --check tests/tenant-auth.mjs && node --check server/tenant-store.mjs"
   }
 }
