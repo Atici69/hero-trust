@@ -156,6 +156,15 @@ response = await worker.fetch(request("/v1/challenges", {
 assert.equal(response.status, 429);
 assert.equal((await response.json()).error, "rate_limited");
 
+const rateKey=env.RATE_LIMIT_HMAC_KEY;
+delete env.RATE_LIMIT_HMAC_KEY;
+response=await worker.fetch(request("/v1/challenges", {
+  method: "POST", token: issued.token, subject: "driver:missing-rate-key",
+  body: { purpose: "driver_onboarding" }
+}), env);
+assert.equal(response.status,503);
+env.RATE_LIMIT_HMAC_KEY=rateKey;
+
 // Scheduled maintenance removes expired rate-limit counters.
 raw.prepare(`INSERT INTO hero_trust_rate_limits
   (tenant_id, subject_hash, bucket, window_start, request_count, expires_at)
