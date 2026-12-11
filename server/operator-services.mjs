@@ -145,3 +145,52 @@ export async function listOperatorAuditEvents(db, env, claims, { limit = 50 } = 
     resourceId: row.resource_id, action: row.action, reasonCode: row.reason_code, createdAt: Number(row.created_at)
   }));
 }
+
+
+export async function rotateTenantKey(db, env, claims, {
+  tenantId, oldKeyId, newKeyId, scopes, now = Date.now(), expiresAt = null,
+  cryptoApi = globalThis.crypto
+} = {}) {
+  requirePermission(claims, "tenant:key:issue", env);
+  requirePermission(claims, "tenant:key:revoke", env);
+  const subject = actor(claims), tenant = code(tenantId, "tenantId");
+  const oldKey = code(oldKeyId, "oldKeyId"), nextKey = code(newKeyId, "newKeyId");
+  if (oldKey === nextKey || !Number.isSafeInteger(now) || now < 0) {
+    throw new TypeError("Invalid key rotation request");
+  }
+  const issued = await createTenantApiKey({
+    tenantId: tenant, keyId: nextKey, scopes, now, expiresAt, cryptoApi
+  });
+  const record = issued.record;
+  const revokeEvent = eventId(), issueEvent = eventId();
+  const results = await db.batch([
+    db.prepare(`UPDATE hero_trust_tenant_api_keys SET revoked_at = ?, operator_event_id = ?
+      WHERE tenant_id = ? AND key_id = ? AND revoked_at IS NULL
+      AND EXISTS (SELECT 1 FROM hero_trust_tenants WHERE tenant_id = ? AND status = 'active')`)
+      .bind(now, revokeEvent, tenant, oldKey, tenant),
+    db.prepare(`INSERT INTO hero_trust_tenant_api_keys
+      (key_id, tenant_id, key_hash, scopes_json, created_at, expires_at, revoked_at, operator_event_id)
+      SELECT ?, ?, ?, ?, ?, ?, NULL, ?
+      WHERE EXISTS (SELECT 1 FROM hero_trust_tenants WHERE tenant_id = ? AND status = 'active')
+      AND EXISTS (SELECT 1 FROM hero_trust_tenant_api_keys
+        WHERE tenant_id = ? AND key_id = ? AND revoked_at = ? AND operator_event_id = ?)`)
+      .bind(record.keyId, record.tenantId, record.keyHash, JSON.stringify(record.scopes),
+        record.createdAt, record.expiresAt, issueEvent, tenant, tenant, oldKey, now, revokeEvent),
+    auditStatement(db, { id: revokeEvent, actorSubject: subject, tenantId: tenant,
+      resourceId: oldKey, action: "tenant:key:rotate_revoke", reasonCode: "operator_request", now,
+      condition: "EXISTS (SELECT 1 FROM hero_trust_tenant_api_keys WHERE tenant_id = ? AND key_id = ? AND operator_event_id = ?)",
+      conditionArgs: [tenant, oldKey, revokeEvent] }),
+    auditStatement(db, { id: issueEvent, actorSubject: subject, tenantId: tenant,
+      resourceId: nextKey, action: "tenant:key:rotate_issue", reasonCode: "operator_request", now,
+      condition: "EXISTS (SELECT 1 FROM hero_trust_tenant_api_keys WHERE tenant_id = ? AND key_id = ? AND operator_event_id = ?)",
+      conditionArgs: [tenant, nextKey, issueEvent] })
+  ]);
+  if (Number(results?.[0]?.meta?.changes ?? 0) !== 1 ||
+      Number(results?.[1]?.meta?.changes ?? 0) !== 1) {
+    const error = new Error("Key rotation could not be completed");
+    error.status = 409;
+    throw error;
+  }
+  return Object.freeze({ oldKeyId: oldKey, keyId: record.keyId, tenantId: tenant,
+    token: issued.token, scopes: [...record.scopes], expiresAt: record.expiresAt });
+}
