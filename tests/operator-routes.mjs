@@ -95,6 +95,7 @@ try {
   assert.equal(audit.length,4);
   assert.ok(audit.every(item=>item.actor==="operator-admin"));
   assert.equal("key_hash" in audit[0],false);
+  assert.ok(audit.some(item=>item.resourceId==="route-key"));
 
   response=await worker.fetch(request("/operator/v1/tenants",{method:"POST",body:{tenant_id:"bad id",name:"Invalid"}}),env);
   assert.equal(response.status,400);
