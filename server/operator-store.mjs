@@ -15,20 +15,21 @@ function actorSubject(value) {
 }
 
 export async function insertOperatorAuditEvent(db, {
-  eventId, actor, tenantId = null, action, reasonCode, now = Date.now()
+  eventId, actor, tenantId = null, resourceId = null, action, reasonCode, now = Date.now()
 } = {}) {
   if (!Number.isSafeInteger(now) || now < 0) throw new TypeError("Invalid clock");
   const event = safeCode(eventId, "eventId", 128);
   const subject = actorSubject(actor);
   const tenant = tenantId === null ? null : safeCode(tenantId, "tenantId", 128);
+  const resource = resourceId === null ? null : safeCode(resourceId, "resourceId", 128);
   const actionValue = safeCode(action, "action", 80);
   const reason = safeCode(reasonCode, "reasonCode", 100);
   await db.prepare(`INSERT INTO hero_trust_operator_audit
-    (event_id, actor_subject, tenant_id, action, reason_code, created_at)
-    VALUES (?, ?, ?, ?, ?, ?)`)
-    .bind(event, subject, tenant, actionValue, reason, now).run();
+    (event_id, actor_subject, tenant_id, resource_id, action, reason_code, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .bind(event, subject, tenant, resource, actionValue, reason, now).run();
   return Object.freeze({
-    eventId: event, actor: subject, tenantId: tenant,
+    eventId: event, actor: subject, tenantId: tenant, resourceId: resource,
     action: actionValue, reasonCode: reason, createdAt: now
   });
 }
