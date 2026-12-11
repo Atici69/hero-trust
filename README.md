@@ -12,9 +12,12 @@ The repository contains a security and persistence foundation plus an initial te
 - operator-only tenant registry with active/suspended status;
 - tenant API-key issuance, SHA-256-only storage, scope checks, expiry and revocation;
 - tenant- and subject-bound challenge creation and verification status lookup routes;
+- Cloudflare Access JWT-guarded operator routes for tenant lifecycle, API-key issue/revoke, and audit listing;
+- least-privilege operator permissions and mutation-correlated append-only audit events;
+- atomic per-subject/per-tenant challenge rate limits with scheduled cleanup handler;
 - API contract, architecture and deployment documentation.
 
-**Not production-ready:** the biometric inference adapter, private media-upload pipeline, operator management UI, production D1/domain deployment, official government identity verification, and completed KVKK assessment are not included. Verification submission deliberately returns HTTP 503 until trusted inference is configured. Do not use this foundation to make real-world identity or access decisions.
+**Not production-ready:** the biometric inference adapter, private media-upload pipeline, operator management UI, production Cloudflare Access/D1/domain configuration, non-production Cloudflare integration verification, official government identity verification, and completed KVKK assessment are not included. Verification submission deliberately returns HTTP 503 until trusted inference is configured. Do not use this foundation to make real-world identity or access decisions.
 
 ## Development
 
@@ -30,6 +33,9 @@ The persistence and Worker API tests use Node's built-in `node:sqlite` with an i
 ## Documentation
 - [Architecture and release gates](docs/hero-trust-architecture.md)
 - [API deployment checklist](docs/api-deployment.md)
+- [Operator access security and route contract](docs/operator-access-security.md)
+- [Cloudflare setup and deployment template](docs/cloudflare-setup.md)
+- [Wrangler configuration template](wrangler.toml.example)
 - [Draft OpenAPI contract](docs/hero-trust-openapi.yaml)
 - [D1 migrations](migrations/)
 
