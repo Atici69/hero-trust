@@ -1,0 +1,141 @@
+openapi: 3.1.0
+info:
+  title: HERO TRUST API
+  version: 1.0.0-draft
+  description: >
+    Draft contract for the independently deployable HERO TRUST verification service.
+    Hero Taksi is the first planned tenant. This contract does not assert government
+    identity verification or guarantee biometric accuracy.
+servers:
+  - url: https://api.herotrust.com.tr
+    description: Planned production endpoint; not yet deployed
+security:
+  - tenantApiKey: []
+paths:
+  /v1/challenges:
+    post:
+      operationId: createVerificationChallenge
+      summary: Create a short-lived challenge for the authenticated subject
+      description: >
+        Tenant and subject identity are derived from authenticated server-side context.
+        The client cannot select another tenant or override the subject binding.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [subject_reference, purpose]
+              properties:
+                subject_reference:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                purpose:
+                  type: string
+                  enum: [driver_onboarding, passenger_identity]
+      responses:
+        "201":
+          description: Challenge created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge_id, actions, issued_at, expires_at]
+                properties:
+                  challenge_id: { type: string }
+                  actions:
+                    type: array
+                    minItems: 2
+                    maxItems: 2
+                    items:
+                      type: string
+                      enum: [turn_left, turn_right, look_up, look_down, blink]
+                  issued_at: { type: string, format: date-time }
+                  expires_at: { type: string, format: date-time }
+        "401": { description: Invalid tenant credentials }
+        "409": { description: Subject is not eligible for a new challenge }
+        "429": { description: Tenant or subject rate limit exceeded }
+  /v1/verifications:
+    post:
+      operationId: submitVerification
+      summary: Submit a capture reference for verification
+      description: >
+        Raw biometric media must use a short-lived private upload channel and must not
+        be embedded in application logs. The capture reference is single-use and bound
+        to the challenge, tenant, subject and purpose. Client-provided scores or
+        pass/fail claims are ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [challenge_id, capture_reference]
+              properties:
+                challenge_id: { type: string, minLength: 24, maxLength: 128 }
+                capture_reference: { type: string, minLength: 24, maxLength: 512 }
+      responses:
+        "202":
+          description: Verification accepted for asynchronous processing
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verification_id, status]
+                properties:
+                  verification_id: { type: string }
+                  status:
+                    type: string
+                    enum: [queued, processing, pending_review]
+        "400": { description: Invalid request or capture reference }
+        "409": { description: Challenge expired, already consumed or binding mismatch }
+        "413": { description: Capture exceeds configured limits }
+        "429": { description: Rate limit exceeded }
+  /v1/verifications/{verification_id}:
+    get:
+      operationId: getVerificationStatus
+      summary: Read a verification status belonging to the authenticated tenant
+      parameters:
+        - name: verification_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Verification status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verification_id, status, updated_at]
+                properties:
+                  verification_id: { type: string }
+                  status:
+                    type: string
+                    enum: [queued, processing, approved, rejected, pending_review]
+                  reason_code: { type: string }
+                  updated_at: { type: string, format: date-time }
+                  model_versions:
+                    type: object
+                    additionalProperties: { type: string }
+        "404": { description: Not found within the authenticated tenant }
+  /v1/webhooks/test:
+    post:
+      operationId: validateWebhookConfiguration
+      summary: Validate a tenant webhook endpoint
+      description: Draft placeholder; production webhook registration and signing are not implemented.
+      responses:
+        "501": { description: Not implemented in this phase }
+components:
+  securitySchemes:
+    tenantApiKey:
+      type: apiKey
+      in: header
+      name: X-Hero-Trust-Key
+      description: >
+        Tenant-scoped key. Production keys must be stored hashed or in a managed
+        secret store, scoped, rotated, rate-limited and revocable. Never expose a
+        tenant key in browser or mobile application code.
