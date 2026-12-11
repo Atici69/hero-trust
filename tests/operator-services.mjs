@@ -6,7 +6,7 @@ import { provisionTenant, changeTenantStatus, issueTenantKey, revokeTenantKey, l
 import { authenticateTenantApiKey } from "../server/tenant-auth.mjs";
 
 const raw = new DatabaseSync(":memory:");
-for (const file of ["0002_tenant_api_keys.sql", "0003_tenants.sql", "0004_operator_audit.sql", "0005_operator_event_markers.sql"]) {
+for (const file of ["0002_tenant_api_keys.sql", "0003_tenants.sql", "0004_operator_audit.sql", "0005_operator_event_markers.sql", "0007_operator_audit_resource.sql"]) {
   raw.exec(readFileSync(new URL("../migrations/" + file, import.meta.url), "utf8"));
 }
 const db = {
