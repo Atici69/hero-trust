@@ -44,7 +44,8 @@ paths:
         "201": { description: Challenge created; expires within 90 seconds }
         "400": { description: Invalid request or subject context }
         "401": { description: Invalid tenant credentials or scope }
-        "503": { description: Challenge persistence unavailable }
+        "429": { description: Subject or tenant challenge rate limit exceeded }
+        "503": { description: Challenge persistence or rate-limit storage unavailable }
   /v1/verifications:
     post:
       operationId: submitVerification
@@ -85,6 +86,128 @@ paths:
                   created_at: { type: string, format: date-time }
         "401": { description: Invalid tenant credentials or scope }
         "404": { description: Not found within the authenticated tenant and subject }
+  /operator/v1/tenants:
+    get:
+      security:
+        - cloudflareAccess: []
+      summary: List tenants
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200": { description: Tenant metadata }
+        "401": { description: Missing or invalid Cloudflare Access JWT }
+        "403": { description: Operator lacks tenant:read permission }
+    post:
+      security:
+        - cloudflareAccess: []
+      summary: Provision a tenant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tenant_id, name]
+              properties:
+                tenant_id: { type: string, maxLength: 128, pattern: "^[A-Za-z0-9][A-Za-z0-9:_-]*$" }
+                name: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        "201": { description: Tenant provisioned }
+        "400": { description: Invalid request }
+        "401": { description: Missing or invalid Cloudflare Access JWT }
+        "403": { description: Operator lacks tenant:manage permission }
+        "503": { description: Tenant provisioning failed }
+  /operator/v1/tenants/{tenant_id}:
+    patch:
+      security:
+        - cloudflareAccess: []
+      summary: Activate or suspend a tenant
+      parameters:
+        - name: tenant_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { type: string, enum: [active, suspended] }
+      responses:
+        "200": { description: Tenant status mutation result }
+        "401": { description: Missing or invalid Cloudflare Access JWT }
+        "403": { description: Operator lacks tenant:manage permission }
+  /operator/v1/tenants/{tenant_id}/keys:
+    post:
+      security:
+        - cloudflareAccess: []
+      summary: Issue a tenant API key; plaintext is returned once
+      parameters:
+        - name: tenant_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key_id, scopes]
+              properties:
+                key_id: { type: string, maxLength: 128, pattern: "^[A-Za-z0-9][A-Za-z0-9:_-]*$" }
+                scopes:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { type: string, maxLength: 64 }
+                expires_at: { type: [integer, "null"] }
+      responses:
+        "201": { description: API key issued once; only its hash is persisted }
+        "400": { description: Invalid request }
+        "401": { description: Missing or invalid Cloudflare Access JWT }
+        "403": { description: Operator lacks tenant:key:issue permission }
+        "503": { description: Key issuance failed }
+  /operator/v1/tenants/{tenant_id}/keys/{key_id}:
+    delete:
+      security:
+        - cloudflareAccess: []
+      summary: Revoke a tenant API key
+      parameters:
+        - name: tenant_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: key_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Key revoked }
+        "401": { description: Missing or invalid Cloudflare Access JWT }
+        "403": { description: Operator lacks tenant:key:revoke permission }
+        "404": { description: Key not found or already revoked }
+  /operator/v1/audit:
+    get:
+      security:
+        - cloudflareAccess: []
+      summary: List operator audit metadata
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200": { description: Metadata-only operator audit events }
+        "401": { description: Missing or invalid Cloudflare Access JWT }
+        "403": { description: Operator lacks audit:read permission }
 components:
   parameters:
     SubjectContext:
@@ -100,6 +223,11 @@ components:
         maxLength: 128
         pattern: "^[A-Za-z0-9][A-Za-z0-9:_-]*$"
   securitySchemes:
+    cloudflareAccess:
+      type: apiKey
+      in: header
+      name: cf-access-jwt-assertion
+      description: Cloudflare Access JWT assertion; independently verified by the Worker.
     tenantBearer:
       type: http
       scheme: bearer
