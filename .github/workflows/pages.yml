@@ -26,15 +26,22 @@ jobs:
       - name: Validate static website
         run: |
           test -s website/index.html
+          test -s website/admin/index.html
+          grep -q "Yönetim Paneli Önizlemesi" website/admin/index.html
+          grep -q "yalnızca tasarım ve kullanım akışı demosudur" website/admin/index.html
+          grep -q "gerçek veri bağlantısı veya yönetim işlemi bulunmaz" website/admin/index.html
           grep -q '<title>HERO TRUST' website/index.html
           grep -q 'name="viewport"' website/index.html
       - name: Validate audience paths and disclosures
         run: |
           grep -qi 'bireysel kullanıcılar' website/index.html
-          grep -qi 'İşletmenizde güvenli süreçler oluşturun' website/index.html
-          grep -qi 'geliştirme ve demo aşamasındadır' website/index.html
-          grep -qi 'gerçek kimlik doğrulaması başlatılamaz' website/index.html
-          grep -qi 'HERO TAKSİ ilk planlanan entegrasyon örneğidir' website/index.html
+          grep -qi 'İşletmenizin kimlik kontrolünü kolaylaştırın' website/index.html
+          grep -qi 'geliştirme aşamasındadır' website/index.html
+          grep -qi 'gerçek kullanıcı doğrulaması' website/index.html
+          grep -qi 'HERO TAKSİ' website/index.html
+          grep -qi 'Selfie ve yüz eşleştirme' website/index.html
+          grep -qi 'Canlılık kontrolü' website/index.html
+          grep -qi 'Kimlik belgesi kontrolü' website/index.html
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
