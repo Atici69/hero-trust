@@ -15,3 +15,9 @@ migrations_dir = "migrations"
 [triggers]
 # Removes expired fixed-window rate-limit rows.
 crons = ["*/15 * * * *"]
+
+# Optional: add only after privacy/legal approval and private bucket provisioning.
+# Do not enable public access, r2.dev access, or a public custom domain.
+# [[r2_buckets]]
+# binding = "PRIVATE_MEDIA_BUCKET"
+# bucket_name = "REPLACE_WITH_PRIVATE_BUCKET_NAME"
