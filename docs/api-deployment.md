@@ -65,3 +65,8 @@ npm test
 ```
 
 Tests use in-memory SQLite to validate persistence and route behavior. They do not prove Cloudflare production configuration or biometric accuracy.
+
+
+## Subject reference privacy
+
+The integrating backend must authenticate the end user before asserting `X-Hero-Trust-Subject`. The value must be an opaque, tenant-scoped pseudonymous reference—not a name, email address, phone number, national ID or other direct identifier. Treat it as linkable personal data and never write it to application logs.
