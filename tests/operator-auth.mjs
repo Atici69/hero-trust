@@ -52,4 +52,31 @@ assert.equal(await verifyOperatorAccessRequest(request(tampered), env, { now, fe
 clearOperatorJwksCacheForTests();
 assert.equal(await verifyOperatorAccessRequest(request(valid), env, { now, fetcher: async () => ({ ok: false }), cryptoApi: webcrypto }), null);
 
+
+assert.equal((await verifyOperatorAccessRequest(request(await token({ aud: ["other", "app-audience"] })), env, { now, fetcher, cryptoApi: webcrypto }))?.subject, "operator-123");
+
+// Unknown kid forces a JWKS refresh and accepts the newly rotated signing key.
+const pair2 = await webcrypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+const jwk2 = await webcrypto.subtle.exportKey("jwk", pair2.publicKey);
+Object.assign(jwk2, { kid: "key-2", alg: "RS256", use: "sig" });
+let publishedKeys = [publicJwk];
+let rotationFetches = 0;
+const rotatingFetcher = async () => {
+  rotationFetches++;
+  return { ok: true, async json() { return { keys: publishedKeys }; } };
+};
+async function rotatedToken() {
+  const input = b64(JSON.stringify({ alg: "RS256", typ: "JWT", kid: "key-2" })) + "." +
+    b64(JSON.stringify({ iss: issuer, aud: "app-audience", sub: "operator-123",
+      exp: now / 1000 + 300, nbf: now / 1000 - 1 }));
+  const signature = new Uint8Array(await webcrypto.subtle.sign(
+    { name: "RSASSA-PKCS1-v1_5" }, pair2.privateKey, new TextEncoder().encode(input)));
+  return input + "." + b64(signature);
+}
+clearOperatorJwksCacheForTests();
+assert.equal((await verifyOperatorAccessRequest(request(await token()), env, { now, fetcher: rotatingFetcher, cryptoApi: webcrypto }))?.subject, "operator-123");
+publishedKeys = [jwk2];
+assert.equal((await verifyOperatorAccessRequest(request(await rotatedToken()), env, { now: now + 1000, fetcher: rotatingFetcher, cryptoApi: webcrypto }))?.subject, "operator-123");
+assert.equal(rotationFetches, 2);
+
 console.log("HERO TRUST operator JWT tests passed");
