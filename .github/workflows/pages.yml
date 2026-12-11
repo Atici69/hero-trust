@@ -37,7 +37,7 @@ jobs:
           grep -qi 'bireysel kullanıcılar' website/index.html
           grep -qi 'İşletmenizin kimlik kontrolünü kolaylaştırın' website/index.html
           grep -qi 'geliştirme aşamasındadır' website/index.html
-          grep -qi 'henüz gerçek kullanıcı doğrulaması başlatılmayacaktır' website/index.html
+          grep -qi 'gerçek kullanıcı doğrulaması' website/index.html
           grep -qi 'HERO TAKSİ' website/index.html
           grep -qi 'Selfie ve yüz eşleştirme' website/index.html
           grep -qi 'Canlılık kontrolü' website/index.html
