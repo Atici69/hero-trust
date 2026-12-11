@@ -30,6 +30,7 @@ Set these values as Worker secrets (do not commit them):
 - `ACCESS_AUD` — the Access application audience tag.
 - `OPERATOR_SUBJECTS` — comma-separated exact JWT `sub` values.
 - `OPERATOR_PERMISSIONS` — JSON map of verified subject IDs to permission arrays.
+- `RATE_LIMIT_HMAC_KEY` — 32-byte random key encoded as 64 lowercase hexadecimal characters; protects stored subject digests.
 
 Example permission map:
 
@@ -52,6 +53,8 @@ npx wrangler secret put ACCESS_TEAM_DOMAIN
 npx wrangler secret put ACCESS_AUD
 npx wrangler secret put OPERATOR_SUBJECTS
 npx wrangler secret put OPERATOR_PERMISSIONS
+openssl rand -hex 32  # copy the output, then set it as a Worker secret
+npx wrangler secret put RATE_LIMIT_HMAC_KEY
 ```
 
 Never paste live values into GitHub issues, source files, chat logs, APKs, or browser bundles. Tenant API keys are server-to-server credentials and must remain on the integrating backend.
