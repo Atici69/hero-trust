@@ -45,10 +45,10 @@ Exit gate: disposable non-production storage passes all security and deletion te
 
 ## Phase 3 — Trusted inference adapter
 
-1. Define an authenticated private service-to-service protocol and explicit model provenance.
+1. [x] Implement a fail-closed trusted Ed25519 key registry with issuer/audience binding and validity windows; document key rotation. Authenticated transport and model provenance remain pending.
 2. Implement a versioned adapter for liveness and face comparison; isolate model runtime from the public Worker.
 3. Verify Ed25519 evidence signatures, issuer, audience, tenant, subject, challenge, timestamps and model versions.
-4. Add key rotation, timeout, retry, outage and circuit-breaker behavior.
+4. [x] Add verifier-side public-key overlap/expiry/revocation handling and synthetic rotation tests. Service-side key custody, timeout, retry, outage and circuit-breaker behavior remain pending.
 5. Evaluate false accept/reject behavior, demographic performance, spoof resistance and real-device conditions with representative, lawfully sourced test data.
 6. Keep uncertain cases in manual review; do not treat model scores as proof of legal identity.
 
@@ -136,3 +136,5 @@ Update this document as each item is implemented and verified. Mark an item comp
 - The public verification endpoint remains fail-closed. This store primitive is not proof of production readiness; concurrent D1 integration tests, trusted inference, private media, privacy/legal approvals and independent review remain outstanding.
 
 - GitHub Actions run #152 passed syntax checks and the full test suite for the initial atomic verification primitive. The follow-up challenge/evidence time-window hardening is being validated in the next CI run.
+
+- GitHub Actions run #158 passed the full suite for the atomic persistence/idempotency changes. Trusted inference key-registry implementation and tests are now added; their CI run is pending.
