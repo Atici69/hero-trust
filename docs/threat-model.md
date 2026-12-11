@@ -58,7 +58,7 @@ Pseudonymous subject references remain linkable data. They must not be treated a
 
 ## 5. Privacy engineering requirements
 
-These are release requirements, not claims that the current system is compliant.
+These are release requirements, not claims that the current system is compliant. Track decisions and approvals in [`docs/data-retention-register.md`](data-retention-register.md); that register is a template and currently has no approved periods.
 
 - Document the specific purpose and lawful basis for each personal-data field before enabling collection.
 - Keep subject references opaque and scoped; avoid national identity numbers, names, phone numbers or email addresses in subject IDs, challenge IDs, audit reason codes and logs.
