@@ -12,6 +12,7 @@ The HTTP adapter is a Cloudflare Worker in `server/worker.mjs`. It requires a D1
 6. `migrations/0006_rate_limits.sql`
 7. `migrations/0007_operator_audit_resource.sql`
 8. `migrations/0008_challenge_audit_atomicity.sql`
+9. `migrations/0009_atomic_verification_consumption.sql`
 
 The repository does not contain a production D1 database ID, Cloudflare account configuration, production domain binding or deployed endpoint. Do not deploy until those values are provisioned in the intended Cloudflare account.
 
@@ -34,7 +35,7 @@ Challenge issuance is limited to 10 requests per trusted subject per minute and 
 - `GET /healthz`: service liveness only.
 - `POST /v1/challenges`: creates a 90-second, two-action challenge and stores only its SHA-256 hash.
 - `GET /v1/verifications/{id}`: tenant- and subject-bound status lookup.
-- `POST /v1/verifications`: deliberately returns HTTP 503 until the trusted inference adapter and private upload pipeline exist.
+- `POST /v1/verifications`: deliberately returns HTTP 503 until the trusted inference adapter and private upload pipeline exist. The D1 store has an atomic challenge-consumption + verification + audit primitive, but it is not exposed by this route.
 
 There is no live biometric model, no official government identity lookup, no production tenant provisioning UI and no automatic approval release. Do not use this API to make real-world identity or access decisions yet.
 
