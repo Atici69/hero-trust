@@ -83,10 +83,8 @@ export async function insertChallengeWithAudit(db, {
       .bind(challengeHash, tenant, subject, purposeValue, challenge.issuedAt, challenge.expiresAt, now, auditId),
     db.prepare(`INSERT INTO hero_trust_audit
       (event_id, tenant_id, subject_id, verification_id, event_type, reason_code, created_at)
-      SELECT ?, ?, ?, NULL, 'challenge_created', 'challenge_issued', ?
-      WHERE EXISTS (SELECT 1 FROM hero_trust_challenges
-        WHERE challenge_hash = ? AND tenant_id = ? AND subject_id = ? AND audit_event_id = ?)`)
-      .bind(auditId, tenant, subject, now, challengeHash, tenant, subject, auditId)
+      VALUES (?, ?, ?, NULL, 'challenge_created', 'challenge_issued', ?)`)
+      .bind(auditId, tenant, subject, now)
   ]);
   if (Number(results?.[0]?.meta?.changes ?? 0) !== 1 ||
       Number(results?.[1]?.meta?.changes ?? 0) !== 1) {
