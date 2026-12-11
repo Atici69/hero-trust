@@ -9,6 +9,7 @@ import { authenticateTenantRequest } from "./tenant-auth.mjs";
 import { createLivenessChallenge } from "./hero-trust.mjs";
 import { insertChallenge, insertAuditEvent } from "./hero-trust-store.mjs";
 import { verifyOperatorAccessRequest } from "./operator-auth.mjs";
+import { consumeRateLimit } from "./rate-limit.mjs";
 import {
   provisionTenant, changeTenantStatus, issueTenantKey, revokeTenantKey,
   listTenants, listOperatorAuditEvents
@@ -138,6 +139,24 @@ async function createChallenge(request, env) {
   }
 
   const now = Date.now();
+  try {
+    const subjectLimit = await consumeRateLimit(env.DB, {
+      tenantId: auth.tenantId, subjectId: subject, bucket: "challenge_subject",
+      limit: 10, windowMs: 60_000, now
+    });
+    if (!subjectLimit.allowed) {
+      return json({ error: "rate_limited", retry_after_seconds: Math.max(1, Math.ceil((subjectLimit.resetAt - now) / 1000)) }, 429);
+    }
+    const tenantLimit = await consumeRateLimit(env.DB, {
+      tenantId: auth.tenantId, subjectId: "tenant-wide-counter", bucket: "challenge_tenant",
+      limit: 120, windowMs: 60_000, now
+    });
+    if (!tenantLimit.allowed) {
+      return json({ error: "rate_limited", retry_after_seconds: Math.max(1, Math.ceil((tenantLimit.resetAt - now) / 1000)) }, 429);
+    }
+  } catch {
+    return json({ error: "rate_limit_unavailable" }, 503);
+  }
   const challenge = createLivenessChallenge({ now, ttlMs: 90_000 });
   try {
     await insertChallenge(env.DB, {
