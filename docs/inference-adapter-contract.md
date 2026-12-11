@@ -26,7 +26,7 @@ The provider returns exactly:
 }
 ```
 
-The adapter treats this as **unverified**. The caller must pass the exact signed payload, signature, and transport-authenticated key ID to `verifyTrustedInferenceEvidence`. The end-user client cannot choose the key ID. The signed claims must bind issuer, audience, tenant, subject, challenge, issue/expiry times and model provenance.
+The adapter treats this as **unverified**. The caller must pass the exact signed payload, signature, and transport-authenticated key ID to `verifyTrustedInferenceEvidence`. The end-user client cannot choose the key ID. The signed claims must bind issuer, audience, tenant, subject, challenge, issue/expiry times and an exact provenance object containing model artifact ID and SHA-256 digest, model version, preprocessing version, liveness-method version, face-comparison version, threshold-policy version and evaluation-report version.
 
 ## Required signed model provenance
 
