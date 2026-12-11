@@ -19,16 +19,17 @@ const db = {
 };
 const now = 1_800_000_000_000;
 const saved = await insertOperatorAuditEvent(db, {
-  eventId: "evt-1", actor: "cf-access-subject-123", tenantId: "tenant-a",
+  eventId: "evt-1", actor: "cf-access-subject-123", tenantId: "tenant-a", resourceId: "key-a",
   action: "tenant:suspend", reasonCode: "operator_request", now
 });
 assert.deepEqual(saved, {
-  eventId: "evt-1", actor: "cf-access-subject-123", tenantId: "tenant-a",
+  eventId: "evt-1", actor: "cf-access-subject-123", tenantId: "tenant-a", resourceId: "key-a",
   action: "tenant:suspend", reasonCode: "operator_request", createdAt: now
 });
 const row = raw.prepare("SELECT * FROM hero_trust_operator_audit WHERE event_id = ?").get("evt-1");
 assert.equal(row.actor_subject, "cf-access-subject-123");
 assert.equal(row.tenant_id, "tenant-a");
+assert.equal(row.resource_id, "key-a");
 assert.equal(row.action, "tenant:suspend");
 assert.equal(Object.hasOwn(row, "token"), false);
 assert.equal(Object.hasOwn(row, "jwt"), false);
