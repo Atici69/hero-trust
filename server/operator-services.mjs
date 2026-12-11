@@ -117,3 +117,31 @@ export async function revokeTenantKey(db, env, claims, {
   ]);
   return Number(results?.[0]?.meta?.changes ?? 0) === 1;
 }
+
+
+function pageSize(value = 50) {
+  if (!Number.isSafeInteger(value) || value < 1 || value > 100) throw new TypeError("Invalid page size");
+  return value;
+}
+
+export async function listTenants(db, env, claims, { limit = 50 } = {}) {
+  requirePermission(claims, "tenant:read", env);
+  const size = pageSize(limit);
+  const result = await db.prepare(`SELECT tenant_id, display_name, status, created_at, updated_at
+    FROM hero_trust_tenants ORDER BY created_at DESC, tenant_id ASC LIMIT ?`).bind(size).all();
+  return (result?.results ?? []).map(row => Object.freeze({
+    tenantId: row.tenant_id, name: row.display_name, status: row.status,
+    createdAt: Number(row.created_at), updatedAt: Number(row.updated_at)
+  }));
+}
+
+export async function listOperatorAuditEvents(db, env, claims, { limit = 50 } = {}) {
+  requirePermission(claims, "audit:read", env);
+  const size = pageSize(limit);
+  const result = await db.prepare(`SELECT event_id, actor_subject, tenant_id, action, reason_code, created_at
+    FROM hero_trust_operator_audit ORDER BY created_at DESC, event_id DESC LIMIT ?`).bind(size).all();
+  return (result?.results ?? []).map(row => Object.freeze({
+    eventId: row.event_id, actor: row.actor_subject, tenantId: row.tenant_id,
+    action: row.action, reasonCode: row.reason_code, createdAt: Number(row.created_at)
+  }));
+}
