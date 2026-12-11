@@ -34,7 +34,7 @@ Exit gate: threat model reviewed; privacy requirements and retention decisions a
 
 ## Phase 2 — Private media pipeline (non-production first)
 
-1. Select private object storage and define region, encryption, key management and processor/subprocessor boundaries.
+1. [x] Draft provider-neutral private media storage, upload authorization, lifecycle, deletion and test requirements in `docs/private-media-pipeline-design.md`; provider and region selection remain blocked on privacy/legal review.
 2. Add short-lived, narrowly scoped upload authorization bound to tenant, subject, challenge, purpose, size and expiry.
 3. Enforce byte limits while streaming, content-type allowlists, file signature checks and upload completion validation.
 4. Deny public bucket access and prevent media URLs/tokens from appearing in logs or audit records.
@@ -106,8 +106,10 @@ Exit gate: all critical/high findings resolved, qualified legal/privacy approval
 - Challenge and challenge-audit persistence use one transactional D1 batch with failure-injection coverage.
 - Operator tenant, API-key and audit listings use stable cursor pagination with bounded page sizes.
 - A threat-model/privacy-engineering baseline is drafted in `docs/threat-model.md`, with a pending-decision retention register in `docs/data-retention-register.md`; neither is a legal or independent security approval.
+- A provider-neutral private-media pipeline design is documented in `docs/private-media-pipeline-design.md`; no upload or storage implementation is enabled.
 - Expired orphaned challenge cleanup is implemented behind the optional `CHALLENGE_RETENTION_MS` setting; the setting remains unset until an approved retention period exists.
 - `POST /v1/verifications` intentionally returns `503 inference_not_configured`.
+- Private-media pipeline architecture and release tests are specified, but provider selection, storage, upload signing and processing remain unimplemented.
 - No live inference service, private media pipeline, Cloudflare account configuration, deployed endpoint, operator UI, KVKK approval or Hero Taksi integration is claimed complete.
 
 ## Verified execution update — 2026-12-11
