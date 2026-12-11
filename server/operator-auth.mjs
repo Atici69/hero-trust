@@ -1,6 +1,6 @@
 /**
- * Cloudflare Access JWT verifier for future operator-only routes.
- * This module intentionally exposes no routes and fails closed when config is absent.
+ * Cloudflare Access JWT verifier used by the Worker operator routes.
+ * The verifier fails closed when configuration or token validation is unavailable.
  */
 const encoder = new TextEncoder();
 const MAX_TOKEN_LENGTH = 16_384;
