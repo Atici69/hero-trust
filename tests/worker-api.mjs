@@ -61,6 +61,20 @@ response = await worker.fetch(request("/v1/challenges", {
 }), env);
 assert.equal(response.status, 400);
 
+// Enforce the byte limit while streaming, even if Content-Length is absent or false.
+const oversizedBody = JSON.stringify({ purpose: "driver_onboarding", padding: "x".repeat(4096) });
+response = await worker.fetch(new Request("https://api.herotrust.test/v1/challenges", {
+  method: "POST",
+  headers: {
+    authorization: "Bearer " + issued.token,
+    "x-hero-trust-subject": "driver:oversized",
+    "content-type": "application/json",
+    "content-length": "1"
+  },
+  body: oversizedBody
+}), env);
+assert.equal(response.status, 400);
+
 // Reject absent/invalid trusted subject context and unexpected request fields.
 response = await worker.fetch(request("/v1/challenges", {
   method: "POST", token: issued.token, body: { purpose: "driver_onboarding" }
