@@ -100,14 +100,14 @@ async function operatorRequest(request, env, url) {
   const claims = await verifyOperatorAccessRequest(request, env);
   if (!claims) return json({ error: "unauthorized" }, 401);
   const path = url.pathname;
-  const limit = requestedLimit(url);
+  const limit = requestedLimit(url);\n  const cursorValues = url.searchParams.getAll("cursor");\n  const cursor = cursorValues.length === 1 && cursorValues[0].length <= 512 ? cursorValues[0] : null;
   const tenantKeysListMatch = /^\/operator\/v1\/tenants\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/keys$/.exec(path);
-  if ((path === "/operator/v1/tenants" || path === "/operator/v1/audit" || tenantKeysListMatch) && limit === null) {
+  if ((path === "/operator/v1/tenants" || path === "/operator/v1/audit" || tenantKeysListMatch) &&\n      (limit === null || cursorValues.length > 1 || (cursorValues.length === 1 && cursor === null))) {
     return json({ error: "invalid_limit" }, 400);
   }
   try {
     if (request.method === "GET" && path === "/operator/v1/tenants") {
-      return json({ tenants: await listTenants(env.DB, env, claims, { limit }) });
+      const page = await listTenants(env.DB, env, claims, { limit, cursor });\n      return json({ tenants: page.items, next_cursor: page.nextCursor });
     }
     if (request.method === "POST" && path === "/operator/v1/tenants") {
       const body = await readJson(request, 4096);
@@ -121,7 +121,7 @@ async function operatorRequest(request, env, url) {
       return json({ tenant }, 201);
     }
     if (request.method === "GET" && path === "/operator/v1/audit") {
-      return json({ events: await listOperatorAuditEvents(env.DB, env, claims, { limit }) });
+      const page = await listOperatorAuditEvents(env.DB, env, claims, { limit, cursor });\n      return json({ events: page.items, next_cursor: page.nextCursor });
     }
     const tenantMatch = /^\/operator\/v1\/tenants\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})$/.exec(path);
     if (request.method === "PATCH" && tenantMatch) {
