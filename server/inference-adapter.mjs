@@ -132,10 +132,11 @@ export async function requestInferenceEvidence({
           purpose,
           mediaHandle
         })
-      }).then(response => ({ response })),
+      }).then(response => ({ response }), () => ({ requestFailed: true })),
       timeoutPromise
     ]);
     if (fetchResult.timedOut) return fail("inference_timeout");
+    if (fetchResult.requestFailed) return fail("inference_unavailable");
     const response = fetchResult.response;
     if (!response?.ok) {
       try { response?.body?.cancel().catch(() => {}); } catch {}
