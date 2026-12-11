@@ -46,8 +46,8 @@ Operator JWT verification, server-side least-privilege permissions, and audited 
 
 - Provision Cloudflare D1 and apply migrations.
 - Configure production domain and TLS.
-- Add edge rate limits for tenant and subject; monitor 401/429/5xx.
-- Wire the tested operator service layer to routes guarded by Cloudflare Access JWT verification and permission checks; add route-level integration tests before any production operator access.
+- Add and verify Cloudflare edge-level rate limits in addition to the Worker D1 limits; monitor 401/429/5xx.
+- Configure the existing `/operator/v1/*` routes with a real Cloudflare Access application and exact operator subject/permission allowlists; run non-production Cloudflare Access and disposable D1 integration tests before any production operator access.
 - Implement private, short-lived media upload with strict content limits and deletion policy.
 - Deploy a separately secured inference service; pin Ed25519 public keys in Worker secrets/config.
 - Wire signed evidence verification, atomic challenge consumption and status persistence.
