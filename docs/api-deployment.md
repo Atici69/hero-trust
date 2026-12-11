@@ -14,7 +14,7 @@ The HTTP adapter is a Cloudflare Worker in `server/worker.mjs`. It requires a D1
 8. `migrations/0008_challenge_audit_atomicity.sql`
 9. `migrations/0009_atomic_verification_consumption.sql`
 
-The repository does not contain a production D1 database ID, Cloudflare account configuration, production domain binding or deployed endpoint. Do not deploy until those values are provisioned in the intended Cloudflare account.
+The optional `INFERENCE_TRUSTED_KEYS` Worker variable is a bounded JSON array of public Ed25519 keys with `kid`, `issuer`, `audience`, `notBefore` and `notAfter`. Configure it only after the inference signer and issuer/audience contract are approved; never place private key material in Worker variables. See [trusted inference key operations](trusted-inference-key-operations.md). The repository does not contain a production D1 database ID, Cloudflare account configuration, production domain binding or deployed endpoint. Do not deploy until those values are provisioned in the intended Cloudflare account.
 
 ## API credentials and subject context
 
