@@ -27,7 +27,7 @@ const issued = await createTenantApiKey({
   scopes: ["verification:create", "verification:read"], now, cryptoApi: webcrypto
 });
 await insertTenantApiKey(db, issued.record);
-const env = { DB: db };
+const env = { DB: db, RATE_LIMIT_HMAC_KEY: "a".repeat(64) };
 const request = (path, { method = "GET", token, subject, body } = {}) => new Request("https://api.herotrust.test" + path, {
   method,
   headers: {
