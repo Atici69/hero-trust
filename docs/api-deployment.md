@@ -25,7 +25,7 @@ The repository does not contain a production D1 database ID, Cloudflare account 
 
 ## Rate limiting and scheduled maintenance
 
-Challenge issuance is limited to 10 requests per trusted subject per minute and 120 per tenant per minute. Subject identifiers are stored only as SHA-256 digests in the rate-limit table. Configure a Cloudflare Worker Cron Trigger (for example, every 15 minutes) to invoke the `scheduled` handler; it deletes expired counters. Until that Cron Trigger is configured, expired counter rows are not automatically cleaned up.
+Challenge issuance is limited to 10 requests per trusted subject per minute and 120 per tenant per minute. Subject identifiers are stored only as keyed HMAC-SHA-256 digests in the rate-limit table; set `RATE_LIMIT_HMAC_KEY` to a 32-byte random key encoded as 64 lowercase hexadecimal characters. Configure a Cloudflare Worker Cron Trigger (for example, every 15 minutes) to invoke the `scheduled` handler; it deletes expired counters. Until that Cron Trigger is configured, expired counter rows are not automatically cleaned up.
 
 ## Implemented routes
 
