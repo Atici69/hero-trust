@@ -1,14 +1,12 @@
 {
   "name": "@herotrust/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Independent identity verification service foundation",
+  "description": "Independent identity verification service",
   "type": "module",
-  "engines": {
-    "node": ">=22.5.0"
-  },
+  "engines": { "node": ">=22.5.0" },
   "scripts": {
-    "test": "node tests/hero-trust-unit.mjs && node --disable-warning=ExperimentalWarning tests/hero-trust-store.mjs && node --disable-warning=ExperimentalWarning tests/tenant-auth.mjs && node --disable-warning=ExperimentalWarning tests/tenant-store.mjs",
-    "check": "node --check server/hero-trust.mjs && node --check server/hero-trust-store.mjs && node --check server/tenant-auth.mjs && node --check tests/tenant-auth.mjs && node --check server/tenant-store.mjs"
+    "test": "node tests/hero-trust-unit.mjs && node --disable-warning=ExperimentalWarning tests/hero-trust-store.mjs && node --disable-warning=ExperimentalWarning tests/tenant-auth.mjs && node --disable-warning=ExperimentalWarning tests/tenant-store.mjs && node --disable-warning=ExperimentalWarning tests/worker-api.mjs",
+    "check": "node --check server/hero-trust.mjs && node --check server/hero-trust-store.mjs && node --check server/tenant-auth.mjs && node --check server/tenant-store.mjs && node --check server/worker.mjs && node --check tests/worker-api.mjs"
   }
 }
