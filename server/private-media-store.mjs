@@ -96,9 +96,16 @@ export async function expireStoredPrivateMediaSession(db, { tenantId, sessionId,
   if (current.state === "deleted" || current.state === "deletion_pending" || now < current.expiresAt) {
     return current;
   }
-  return transitionStoredPrivateMediaSession(db, {
-    tenantId, sessionId, nextState: "deletion_pending", now, deletionReason: "expired"
-  });
+  try {
+    return await transitionStoredPrivateMediaSession(db, {
+      tenantId, sessionId, nextState: "deletion_pending", now, deletionReason: "expired"
+    });
+  } catch (error) {
+    // Another expiry worker may have won the compare-and-set between reads.
+    const latest = await getPrivateMediaSession(db, { tenantId, sessionId });
+    if (latest?.state === "deletion_pending" || latest?.state === "deleted") return latest;
+    throw error;
+  }
 }
 
 export async function listExpiredPrivateMediaSessions(db, { now, limit = 25 } = {}) {
@@ -156,6 +163,9 @@ export async function confirmStoredPrivateMediaDeletion(db, {
   tenantId, sessionId, now, storageConfirmed
 } = {}) {
   if (storageConfirmed !== true) throw new Error("Storage deletion must be confirmed");
+  const current = await getPrivateMediaSession(db, { tenantId, sessionId });
+  if (!current) return null;
+  if (current.state === "deleted") return current;
   return transitionStoredPrivateMediaSession(db, {
     tenantId, sessionId, nextState: "deleted", now, deletionConfirmed: true
   });
