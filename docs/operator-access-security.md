@@ -89,6 +89,7 @@ The following operator-only service functions are implemented in `server/operato
 - `changeTenantStatus`: activates or suspends a tenant and writes an audit event only when the state changes.
 - `issueTenantKey`: creates a high-entropy one-time key, stores only its SHA-256 hash, and audits successful issuance.
 - `revokeTenantKey`: revokes a tenant-scoped key and audits successful revocation.
+- `rotateTenantKey`: revokes the old key and issues its replacement in one D1 batch, requiring both issue and revoke permissions; both key IDs are recorded in the audit trail.
 
 Every function checks the verified subject against the required server-side permission. Mutations and audit inserts are batched atomically. These are service-layer functions only: they are not exposed through Worker HTTP routes, and there is no operator dashboard. The plaintext API key is returned only to the trusted caller once; it must not be logged or persisted by caller code.
 
@@ -102,6 +103,7 @@ All routes require a valid Cloudflare Access JWT assertion in `cf-access-jwt-ass
 - `POST /operator/v1/tenants` — `tenant:manage`
 - `PATCH /operator/v1/tenants/{tenant_id}` — `tenant:manage`, body status `active` or `suspended`
 - `POST /operator/v1/tenants/{tenant_id}/keys` — `tenant:key:issue`; key is returned once
+- `POST /operator/v1/tenants/{tenant_id}/keys/{key_id}/rotate` — requires both `tenant:key:issue` and `tenant:key:revoke`; old key revocation and new key issuance are atomic
 - `DELETE /operator/v1/tenants/{tenant_id}/keys/{key_id}` — `tenant:key:revoke`
 - `GET /operator/v1/audit` — `audit:read`
 
