@@ -188,7 +188,8 @@ const fixtureHash = "a".repeat(64);
 raw.prepare(`INSERT INTO hero_trust_challenges
   (challenge_hash, tenant_id, subject_id, purpose, issued_at, expires_at, consumed_at, created_at)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-  .run(fixtureHash, "tenant-test", "driver:1", "driver_onboarding", now, now + 60_000, now + 1, now);
+  .run(fixtureHash, "tenant-test", "driver:1", "driver_onboarding",
+    now - 100_000, now - 90_000, now - 99_999, now - 100_000);
 raw.prepare(`INSERT INTO hero_trust_verifications
   (verification_id, challenge_hash, tenant_id, subject_id, status, reason_code,
    inference_issuer, liveness_model_version, face_model_version,
@@ -197,6 +198,9 @@ raw.prepare(`INSERT INTO hero_trust_verifications
   .run("verification-owned", fixtureHash, "tenant-test", "driver:1", "manual_review",
     "liveness_not_confirmed", "test-inference", "live-test", "face-test",
     now, now + 30_000, now);
+await worker.scheduled({ scheduledTime: Date.now() }, env);
+assert.equal(raw.prepare("SELECT COUNT(*) n FROM hero_trust_challenges WHERE challenge_hash = ?")
+  .get(fixtureHash).n, 1); // Verification foreign-key dependency prevents challenge deletion.
 
 response = await worker.fetch(request("/v1/verifications/verification-owned", {
   token: issued.token, subject: "driver:1"
@@ -265,6 +269,22 @@ raw.prepare(`INSERT INTO hero_trust_rate_limits
   VALUES (?, ?, ?, ?, ?, ?)`).run("tenant-test", "b".repeat(64), "old_bucket", 0, 1, 1);
 await worker.scheduled({ scheduledTime: Date.now() }, env);
 assert.equal(raw.prepare("SELECT COUNT(*) n FROM hero_trust_rate_limits WHERE expires_at <= ?").get(Date.now()).n, 0);
+
+// Challenge retention is opt-in: no duration is assumed without an approved policy.
+const orphanChallengeHash = "c".repeat(64);
+raw.prepare(`INSERT INTO hero_trust_challenges
+  (challenge_hash, tenant_id, subject_id, purpose, issued_at, expires_at, consumed_at, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, NULL, ?)`)
+  .run(orphanChallengeHash, "tenant-test", "driver:expired", "driver_onboarding",
+    Date.now() - 120_000, Date.now() - 90_000, Date.now() - 120_000);
+await worker.scheduled({ scheduledTime: Date.now() }, env);
+assert.equal(raw.prepare("SELECT COUNT(*) n FROM hero_trust_challenges WHERE challenge_hash = ?")
+  .get(orphanChallengeHash).n, 1);
+env.CHALLENGE_RETENTION_MS = "1000";
+await worker.scheduled({ scheduledTime: Date.now() }, env);
+assert.equal(raw.prepare("SELECT COUNT(*) n FROM hero_trust_challenges WHERE challenge_hash = ?")
+  .get(orphanChallengeHash).n, 0);
+
 
 // Suspending a tenant immediately disables its previously issued key.
 raw.prepare("UPDATE hero_trust_tenants SET status = 'suspended' WHERE tenant_id = ?").run("tenant-test");
