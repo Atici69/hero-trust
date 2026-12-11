@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { provisionTenant, changeTenantStatus, issueTenantKey, revokeTenantKey, rotateTenantKey, listTenants, listOperatorAuditEvents } from "../server/operator-services.mjs";
+import { provisionTenant, changeTenantStatus, issueTenantKey, revokeTenantKey, rotateTenantKey, listTenants, listOperatorAuditEvents, listTenantKeys } from "../server/operator-services.mjs";
 import { authenticateTenantApiKey } from "../server/tenant-auth.mjs";
 
 const raw = new DatabaseSync(":memory:");
@@ -56,10 +56,19 @@ assert.equal(raw.prepare("SELECT COUNT(*) n FROM hero_trust_tenant_api_keys WHER
 raw.exec("DROP TRIGGER fail_key_audit");
 assert.equal(raw.prepare("SELECT key_hash FROM hero_trust_tenant_api_keys WHERE key_id='key-a'").get().key_hash===issued.token,false);
 assert.equal((await authenticateTenantApiKey(db,issued.token,"verification:read",{now,cryptoApi:webcrypto})).tenantId,"tenant-a");
+const initialKeys=await listTenantKeys(db,env,admin,{tenantId:"tenant-a"});
+assert.equal(initialKeys.length,1);
+assert.equal(initialKeys[0].keyId,"key-a");
+assert.equal("keyHash" in initialKeys[0],false);
+assert.equal("token" in initialKeys[0],false);
 const rotated=await rotateTenantKey(db,env,admin,{tenantId:"tenant-a",oldKeyId:"key-a",newKeyId:"key-a2",scopes:["verification:read"],now:now+1,cryptoApi:webcrypto});
 assert.equal(rotated.oldKeyId,"key-a");
 assert.equal(await authenticateTenantApiKey(db,issued.token,"verification:read",{now:now+2,cryptoApi:webcrypto}),null);
 assert.equal((await authenticateTenantApiKey(db,rotated.token,"verification:read",{now:now+2,cryptoApi:webcrypto})).tenantId,"tenant-a");
+const rotatedKeys=await listTenantKeys(db,env,reader,{tenantId:"tenant-a"});
+assert.equal(rotatedKeys.length,2);
+assert.ok(rotatedKeys.some(k=>k.keyId==="key-a" && k.revokedAt===now+1));
+assert.ok(rotatedKeys.some(k=>k.keyId==="key-a2" && k.revokedAt===null));
 await assert.rejects(rotateTenantKey(db,env,admin,{tenantId:"tenant-a",oldKeyId:"key-a2",newKeyId:"key-a",scopes:["verification:read"],now:now+2,cryptoApi:webcrypto}));
 assert.equal((await authenticateTenantApiKey(db,rotated.token,"verification:read",{now:now+3,cryptoApi:webcrypto})).tenantId,"tenant-a");
 assert.equal(await revokeTenantKey(db,env,admin,{tenantId:"tenant-a",keyId:"key-a2",now:now+4}),true);
