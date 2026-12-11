@@ -10,6 +10,7 @@ for (const migration of ["0001_hero_trust.sql", "0008_challenge_audit_atomicity.
   raw.exec(readFileSync(new URL("../migrations/" + migration, import.meta.url), "utf8"));
 }
 
+let batchTail = Promise.resolve();
 const db = {
   prepare(sql) {
     let args = [];
@@ -24,19 +25,23 @@ const db = {
       get args() { return args; }
     };
   },
-  async batch(statements) {
-    raw.exec("BEGIN IMMEDIATE");
-    try {
-      const results = statements.map(statement => {
-        const result = raw.prepare(statement.sql).run(...statement.args);
-        return { meta: { changes: Number(result.changes) } };
-      });
-      raw.exec("COMMIT");
-      return results;
-    } catch (error) {
-      raw.exec("ROLLBACK");
-      throw error;
-    }
+  batch(statements) {
+    const operation = batchTail.then(() => {
+      raw.exec("BEGIN IMMEDIATE");
+      try {
+        const results = statements.map(statement => {
+          const result = raw.prepare(statement.sql).run(...statement.args);
+          return { meta: { changes: Number(result.changes) } };
+        });
+        raw.exec("COMMIT");
+        return results;
+      } catch (error) {
+        raw.exec("ROLLBACK");
+        throw error;
+      }
+    });
+    batchTail = operation.catch(() => {});
+    return operation;
   }
 };
 
@@ -109,6 +114,26 @@ await assert.rejects(recordVerificationAtomically(db, {
 }));
 assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM hero_trust_verifications").get().n, 1);
 assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM hero_trust_audit WHERE event_type = 'verification_recorded'").get().n, 1);
+
+// Two concurrent submissions for the same challenge can commit only one decision.
+const concurrentChallenge = await newChallenge("driver-concurrent", "audit-challenge-concurrent");
+const concurrentEvidence = await setupEvidence("driver-concurrent", concurrentChallenge.id);
+const concurrentResults = await Promise.allSettled([
+  recordVerificationAtomically(db, {
+    verificationId: "verification-concurrent-1", eventId: "audit-concurrent-1",
+    tenantId: "tenant-a", subjectId: "driver-concurrent",
+    purpose: "driver_onboarding", evidence: concurrentEvidence, now
+  }),
+  recordVerificationAtomically(db, {
+    verificationId: "verification-concurrent-2", eventId: "audit-concurrent-2",
+    tenantId: "tenant-a", subjectId: "driver-concurrent",
+    purpose: "driver_onboarding", evidence: concurrentEvidence, now
+  })
+]);
+assert.equal(concurrentResults.filter(result => result.status === "fulfilled").length, 1);
+assert.equal(concurrentResults.filter(result => result.status === "rejected").length, 1);
+assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM hero_trust_verifications WHERE challenge_hash = ?")
+  .get(await (await import("../server/hero-trust-store.mjs")).hashChallengeId(concurrentChallenge.id, webcrypto)).n, 1);
 
 // An audit failure must roll back both the challenge consumption and verification insert.
 const rollbackChallenge = await newChallenge("driver-rollback", "audit-challenge-2");
