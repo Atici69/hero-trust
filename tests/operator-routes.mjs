@@ -98,6 +98,20 @@ try {
 
   response=await worker.fetch(request("/operator/v1/tenants",{method:"POST",body:{tenant_id:"bad id",name:"Invalid"}}),env);
   assert.equal(response.status,400);
+
+  // A repeated state change and repeated revoke do not create false success audit rows.
+  response=await worker.fetch(request("/operator/v1/tenants/tenant-route",{method:"PATCH",body:{status:"suspended"}}),env);
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).changed,false);
+  response=await worker.fetch(request("/operator/v1/tenants/tenant-route/keys/route-key",{method:"DELETE"}),env);
+  assert.equal(response.status,404);
+  response=await worker.fetch(request("/operator/v1/tenants/tenant-route/keys",{method:"POST",body:{key_id:"blocked-key",scopes:["verification:read"]}}),env);
+  assert.equal(response.status,503);
+  response=await worker.fetch(request("/operator/v1/audit?limit=101"),env);
+  assert.equal(response.status,400);
+  response=await worker.fetch(request("/operator/v1/audit"),env);
+  assert.equal((await response.json()).events.length,4);
+
   console.log("HERO TRUST operator route tests passed");
 } finally {
   globalThis.fetch=originalFetch;
