@@ -75,7 +75,7 @@ These are release requirements, not claims that the current system is compliant.
 - No trusted inference runtime is configured; `POST /v1/verifications` intentionally returns `503 inference_not_configured`.
 - No operator console, monitoring/alerting, external penetration test or production deployment is claimed complete.
 - Retention schedules, backup expiry, deletion evidence, incident runbooks and privacy/legal approvals are not yet established.
-- Challenge and rate-limit cleanup are not equivalent: the scheduled handler currently cleans expired rate-limit rows; a challenge-retention/deletion job still needs design and tests.
+- Challenge cleanup is configurable and opt-in through `CHALLENGE_RETENTION_MS`; no retention period is assumed. It deletes only expired challenges without dependent verification rows. The organization still must approve the duration, and audit, backup and future media deletion remain separate.
 - Subject references are stored in D1 as opaque identifiers, so they remain linkable and require access and retention controls.
 - Challenge issuance plus audit is transactional, but a future verification decision must atomically coordinate challenge consumption, decision persistence, status history and audit.
 
