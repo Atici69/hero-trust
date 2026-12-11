@@ -1,0 +1,168 @@
+/**
+ * HERO TRUST — shared verification policy primitives.
+ *
+ * Signed inference evidence is verified here, not trusted from client fields.
+ * No live biometric model is bundled in this repository.
+ */
+export const HERO_TRUST_VERSION = "0.2.0";
+
+const CHALLENGES = Object.freeze(["turn_left", "turn_right", "look_up", "look_down", "blink"]);
+const verifiedEvidence = new WeakSet();
+const generatedChallenges = new WeakSet();
+const encoder = new TextEncoder();
+
+function bytesToBase64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function base64UrlToBytes(value) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
+  try {
+    const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+    const binary = atob(base64 + "=".repeat((4 - base64.length % 4) % 4));
+    return Uint8Array.from(binary, char => char.charCodeAt(0));
+  } catch {
+    return null;
+  }
+}
+
+export function createLivenessChallenge({ now = Date.now(), ttlMs = 90_000, cryptoApi = globalThis.crypto } = {}) {
+  if (!cryptoApi || typeof cryptoApi.getRandomValues !== "function") throw new Error("Secure random generator unavailable");
+  if (!Number.isFinite(now) || !Number.isFinite(ttlMs) || ttlMs < 15_000 || ttlMs > 180_000) {
+    throw new TypeError("Invalid challenge timing");
+  }
+  const random = new Uint8Array(32);
+  cryptoApi.getRandomValues(random);
+  const actionBytes = new Uint8Array(2);
+  cryptoApi.getRandomValues(actionBytes);
+  const first = actionBytes[0] % CHALLENGES.length;
+  let second = actionBytes[1] % CHALLENGES.length;
+  if (second === first) second = (second + 1) % CHALLENGES.length;
+  const challenge = Object.freeze({
+    id: bytesToBase64Url(random),
+    actions: Object.freeze([CHALLENGES[first], CHALLENGES[second]]),
+    issuedAt: now,
+    expiresAt: now + ttlMs,
+    version: HERO_TRUST_VERSION
+  });
+  generatedChallenges.add(challenge);
+  return challenge;
+}
+
+export function isGeneratedLivenessChallenge(challenge) {
+  return !!challenge && generatedChallenges.has(challenge);
+}
+
+export function isChallengeFresh(challenge, now = Date.now()) {
+  return !!challenge && typeof challenge.id === "string" && challenge.id.length >= 32 &&
+    Number.isFinite(challenge.issuedAt) && Number.isFinite(challenge.expiresAt) &&
+    Number.isFinite(now) && challenge.issuedAt <= now && challenge.expiresAt > now &&
+    challenge.expiresAt - challenge.issuedAt <= 180_000;
+}
+
+export function normalizeTckn(value) {
+  return String(value == null ? "" : value).replace(/\D/g, "");
+}
+
+/** Turkish ID-number checksum validation only; this is NOT identity verification. */
+export function isValidTckn(value) {
+  const d = normalizeTckn(value);
+  if (!/^([1-9])\d{10}$/.test(d)) return false;
+  const n = d.split("").map(Number);
+  const odd = n[0] + n[2] + n[4] + n[6] + n[8];
+  const even = n[1] + n[3] + n[5] + n[7];
+  const tenth = ((odd * 7 - even) % 10 + 10) % 10;
+  const eleventh = n.slice(0, 10).reduce((sum, x) => sum + x, 0) % 10;
+  return n[9] === tenth && n[10] === eleventh;
+}
+
+/**
+ * Verify an Ed25519-signed inference payload. signedPayload is the exact UTF-8
+ * JSON string signed by the inference service; do not parse and re-serialize it.
+ * expected must be populated from authenticated server-side request state.
+ */
+export async function verifySignedInferenceEvidence({
+  signedPayload, signature, publicKeyJwk, expected, now = Date.now(),
+  cryptoApi = globalThis.crypto, clockSkewMs = 10_000
+} = {}) {
+  const pending = reason => Object.freeze({ status: "pending_review", reason });
+  if (typeof signedPayload !== "string" || signedPayload.length < 2 || signedPayload.length > 16_384 ||
+      !expected || !cryptoApi?.subtle || !publicKeyJwk) return pending("invalid_evidence_envelope");
+
+  const signatureBytes = base64UrlToBytes(signature);
+  if (!signatureBytes || signatureBytes.length !== 64) return pending("invalid_signature_format");
+
+  let payload;
+  let key;
+  try {
+    payload = JSON.parse(signedPayload);
+    key = await cryptoApi.subtle.importKey("jwk", publicKeyJwk, { name: "Ed25519" }, false, ["verify"]);
+    const valid = await cryptoApi.subtle.verify(
+      { name: "Ed25519" }, key, signatureBytes, encoder.encode(signedPayload)
+    );
+    if (!valid) return pending("signature_invalid");
+  } catch {
+    return pending("signature_verification_failed");
+  }
+
+  const required = ["issuer", "audience", "subject", "challengeId"];
+  if (required.some(field => typeof payload?.[field] !== "string" || !payload[field])) {
+    return pending("evidence_claims_missing");
+  }
+  if (payload.issuer !== expected.issuer || payload.audience !== expected.audience ||
+      payload.subject !== expected.subject || payload.challengeId !== expected.challengeId) {
+    return pending("evidence_binding_mismatch");
+  }
+  if (!Number.isFinite(now) || !Number.isFinite(payload.issuedAt) || !Number.isFinite(payload.expiresAt) ||
+      payload.issuedAt > now + clockSkewMs || payload.expiresAt <= now ||
+      payload.expiresAt <= payload.issuedAt || payload.expiresAt - payload.issuedAt > 120_000) {
+    return pending("evidence_expired_or_invalid_time");
+  }
+  const live = payload.liveness;
+  const face = payload.faceMatch;
+  if (!live || !face || typeof live.passed !== "boolean" || typeof face.passed !== "boolean" ||
+      typeof live.modelVersion !== "string" || !live.modelVersion ||
+      typeof face.modelVersion !== "string" || !face.modelVersion) {
+    return pending("incomplete_evidence");
+  }
+
+  const evidence = Object.freeze({
+    issuer: payload.issuer,
+    subject: payload.subject,
+    challengeId: payload.challengeId,
+    issuedAt: payload.issuedAt,
+    expiresAt: payload.expiresAt,
+    liveness: Object.freeze({ passed: live.passed, modelVersion: live.modelVersion }),
+    faceMatch: Object.freeze({ passed: face.passed, modelVersion: face.modelVersion })
+  });
+  verifiedEvidence.add(evidence);
+  return evidence;
+}
+
+/** Persistence boundary helper: only verifier-created evidence objects pass. */
+export function isVerifiedInferenceEvidence(evidence) {
+  return !!evidence && verifiedEvidence.has(evidence);
+}
+
+/** Only objects returned by verifySignedInferenceEvidence can be evaluated. */
+export function evaluateEvidence(evidence) {
+  if (!evidence || !verifiedEvidence.has(evidence)) {
+    return Object.freeze({ status: "pending_review", reason: "trusted_evidence_missing" });
+  }
+  if (evidence.liveness.passed !== true) {
+    return Object.freeze({ status: "manual_review", reason: "liveness_not_confirmed" });
+  }
+  if (evidence.faceMatch.passed !== true) {
+    return Object.freeze({ status: "manual_review", reason: "face_match_not_confirmed" });
+  }
+  return Object.freeze({
+    status: "approved",
+    reason: "trusted_liveness_and_face_match_passed",
+    modelVersions: Object.freeze({
+      liveness: evidence.liveness.modelVersion,
+      faceMatch: evidence.faceMatch.modelVersion
+    })
+  });
+}
