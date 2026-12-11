@@ -44,3 +44,35 @@ if(careerForm){
   if(feedback)feedback.textContent="Form arayüzü kontrol edildi. Ancak HERO TRUST'ın resmî başvuru e-posta adresi, güvenli dosya yükleme altyapısı ve KVKK aydınlatma süreci henüz tanımlanmadığı için bilgileriniz gönderilmedi. Bu sayfada gerçek kişisel veri paylaşmayın; başvuru kanalı etkinleştiğinde duyurulacaktır.";
  });
 }
+
+
+/* Simulated product-tour interaction: no camera, upload, or personal data */
+const demoButtons=[...document.querySelectorAll("[data-demo-step]")];
+if(demoButtons.length){
+ const labels=["ADIM 01 / BELGE","ADIM 02 / YÜZ BİYOMETRİSİ","ADIM 03 / CANLILIK","ADIM 04 / ÖRNEK SONUÇ"];
+ const titles=["Kimlik belgesi kontrolü","Selfie ve yüz eşleştirme","Canlılık kontrolü","Örnek doğrulama özeti"];
+ const descriptions=[
+  "Örnek ekranda, kimlik belgesinin incelenmesine yönelik arayüzü görüyorsunuz. Gerçek belge yüklenmez veya okunmaz.",
+  "Bu adım, kimlik fotoğrafı ile kullanıcının selfie görüntüsünün karşılaştırılmasına yönelik tasarım yaklaşımını gösterir. Kamera açılmaz ve yüz verisi alınmaz.",
+  "Canlılık kontrolünün kullanıcı akışındaki yerini gösteren temsili adımdır. Gerçek biyometrik analiz yapılmaz.",
+  "Örnek senaryo tamamlandı. Gösterilen durumlar kurgusaldır; gerçek bir kişi veya doğrulama kararı hakkında bilgi vermez."
+ ];
+ const outcomes=["Belge kontrol ekranı gösteriliyor. Gerçek belge analizi yapılmadı.","Yüz eşleştirme adımı gösteriliyor. Biyometrik karşılaştırma yapılmadı.","Canlılık kontrol adımı gösteriliyor. Kamera veya sensör kullanılmadı.","Örnek rapor görünümü hazır. Bu sonuç gerçek doğrulama değildir."];
+ const label=document.querySelector("#demo-label"),title=document.querySelector("#demo-title"),description=document.querySelector("#demo-description"),result=document.querySelector("#demo-result"),next=document.querySelector("#demo-next"),reset=document.querySelector("#demo-reset");
+ let active=0;
+ const render=(index)=>{
+  active=Math.max(0,Math.min(3,index));
+  demoButtons.forEach((button,i)=>{button.classList.toggle("is-active",i===active);button.setAttribute("aria-pressed",String(i===active));});
+  if(label)label.textContent=labels[active];
+  if(title)title.textContent=titles[active];
+  if(description)description.textContent=descriptions[active];
+  if(result)result.lastElementChild.textContent=outcomes[active];
+  if(next)next.innerHTML=active===3?"Tekrar izle ↻":"Sonraki adım →";
+  const art=document.querySelector(".demo-id-card");
+  if(art)art.style.transform=["rotate(-7deg)","rotate(4deg) scale(.94)","rotate(0deg) scale(1.02)","rotate(0deg) scale(.9)"][active];
+ };
+ demoButtons.forEach((button)=>button.addEventListener("click",()=>render(Number(button.dataset.demoStep))));
+ next?.addEventListener("click",()=>render(active===3?0:active+1));
+ reset?.addEventListener("click",()=>render(0));
+ render(0);
+}
