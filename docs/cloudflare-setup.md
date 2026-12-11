@@ -53,7 +53,13 @@ npx wrangler secret put ACCESS_TEAM_DOMAIN
 npx wrangler secret put ACCESS_AUD
 npx wrangler secret put OPERATOR_SUBJECTS
 npx wrangler secret put OPERATOR_PERMISSIONS
-openssl rand -hex 32  # copy the output, then set it as a Worker secret
+# Linux/macOS:
+openssl rand -hex 32
+# Windows PowerShell alternative:
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
+# Copy the 64-character output, then:
 npx wrangler secret put RATE_LIMIT_HMAC_KEY
 ```
 
