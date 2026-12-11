@@ -4,24 +4,27 @@
  */
 const encoder = new TextEncoder();
 
-async function subjectDigest(subject, cryptoApi = globalThis.crypto) {
-  if (typeof subject !== "string" || !subject || subject.length > 128 || !cryptoApi?.subtle) {
-    throw new TypeError("Invalid rate-limit subject");
+async function subjectDigest(subject, hmacKey, cryptoApi = globalThis.crypto) {
+  if (typeof subject !== "string" || !subject || subject.length > 128 || !cryptoApi?.subtle ||
+      typeof hmacKey !== "string" || !/^[a-f0-9]{64}$/.test(hmacKey)) {
+    throw new TypeError("Invalid rate-limit subject or HMAC key");
   }
-  const digest = await cryptoApi.subtle.digest("SHA-256", encoder.encode(subject));
+  const keyBytes = Uint8Array.from(hmacKey.match(/.{2}/g), byte => Number.parseInt(byte, 16));
+  const key = await cryptoApi.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = await cryptoApi.subtle.sign("HMAC", key, encoder.encode(subject));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export async function consumeRateLimit(db, {
   tenantId, subjectId, bucket, limit, windowMs = 60_000,
-  now = Date.now(), cryptoApi = globalThis.crypto
+  now = Date.now(), hmacKey, cryptoApi = globalThis.crypto
 } = {}) {
   if (typeof tenantId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(tenantId) ||
       typeof bucket !== "string" || !/^[a-z][a-z0-9_-]{0,31}$/.test(bucket) ||
       !Number.isSafeInteger(limit) || limit < 1 || limit > 10_000 ||
       !Number.isSafeInteger(windowMs) || windowMs < 1_000 || windowMs > 3_600_000 ||
       !Number.isSafeInteger(now) || now < 0) throw new TypeError("Invalid rate-limit configuration");
-  const hash = await subjectDigest(subjectId, cryptoApi);
+  const hash = await subjectDigest(subjectId, hmacKey, cryptoApi);
   const windowStart = Math.floor(now / windowMs) * windowMs;
   const expiresAt = windowStart + windowMs * 2;
   const row = await db.prepare(`INSERT INTO hero_trust_rate_limits
