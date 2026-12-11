@@ -284,6 +284,13 @@ env.CHALLENGE_RETENTION_MS = "1000";
 await worker.scheduled({ scheduledTime: Date.now() }, env);
 assert.equal(raw.prepare("SELECT COUNT(*) n FROM hero_trust_challenges WHERE challenge_hash = ?")
   .get(orphanChallengeHash).n, 0);
+await worker.scheduled({ scheduledTime: Date.now() }, env);
+assert.equal(raw.prepare("SELECT COUNT(*) n FROM hero_trust_challenges WHERE challenge_hash = ?")
+  .get(fixtureHash).n, 1); // A verification-linked challenge is retained.
+const approvedRetention = env.CHALLENGE_RETENTION_MS;
+env.CHALLENGE_RETENTION_MS = "0";
+await assert.rejects(worker.scheduled({ scheduledTime: Date.now() }, env));
+env.CHALLENGE_RETENTION_MS = approvedRetention;
 
 
 // Suspending a tenant immediately disables its previously issued key.
