@@ -138,7 +138,7 @@ export async function requestInferenceEvidence({
     if (fetchResult.timedOut) return fail("inference_timeout");
     const response = fetchResult.response;
     if (!response?.ok) {
-      try { await response?.body?.cancel(); } catch {}
+      try { response?.body?.cancel().catch(() => {}); } catch {}
       return fail("inference_unavailable");
     }
 
@@ -147,7 +147,7 @@ export async function requestInferenceEvidence({
       timeoutPromise
     ]);
     if (readResult.timedOut) {
-      try { await response.body?.cancel(); } catch {}
+      try { response.body?.cancel().catch(() => {}); } catch {}
       return fail("inference_timeout");
     }
     const envelope = readResult.envelope;
