@@ -11,7 +11,7 @@ import { insertChallenge, insertAuditEvent } from "./hero-trust-store.mjs";
 import { verifyOperatorAccessRequest } from "./operator-auth.mjs";
 import { consumeRateLimit } from "./rate-limit.mjs";
 import {
-  provisionTenant, changeTenantStatus, issueTenantKey, revokeTenantKey,
+  provisionTenant, changeTenantStatus, issueTenantKey, revokeTenantKey, rotateTenantKey,
   listTenants, listOperatorAuditEvents
 } from "./operator-services.mjs";
 
@@ -112,6 +112,21 @@ async function operatorRequest(request, env, url) {
       });
       return json({ key }, 201);
     }
+    const rotateMatch = /^\/operator\/v1\/tenants\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/keys\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/rotate$/.exec(path);
+    if (request.method === "POST" && rotateMatch) {
+      const body = await readJson(request, 2048);
+      if (!exactKeys(body, ["new_key_id", "scopes", "expires_at"]) ||
+          !validCode(body.new_key_id) || !Array.isArray(body.scopes) ||
+          (body.expires_at !== undefined && body.expires_at !== null &&
+            (!Number.isSafeInteger(body.expires_at) || body.expires_at <= Date.now()))) {
+        return json({ error: "invalid_request" }, 400);
+      }
+      const key = await rotateTenantKey(env.DB, env, claims, {
+        tenantId: rotateMatch[1], oldKeyId: rotateMatch[2], newKeyId: body.new_key_id,
+        scopes: body.scopes, expiresAt: body.expires_at ?? null
+      });
+      return json({ key }, 201);
+    }
     const revokeMatch = /^\/operator\/v1\/tenants\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/keys\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})$/.exec(path);
     if (request.method === "DELETE" && revokeMatch) {
       const revoked = await revokeTenantKey(env.DB, env, claims, {
@@ -122,6 +137,7 @@ async function operatorRequest(request, env, url) {
     return json({ error: "not_found" }, 404);
   } catch (error) {
     if (error?.status === 403) return json({ error: "forbidden" }, 403);
+    if (error?.status === 409) return json({ error: "conflict" }, 409);
     if (error instanceof TypeError) return json({ error: "invalid_request" }, 400);
     return json({ error: "operator_operation_failed" }, 503);
   }
