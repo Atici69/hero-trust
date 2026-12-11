@@ -147,6 +147,7 @@ Update this document as each item is implemented and verified. Mark an item comp
 
 - Added `server/inference-adapter.mjs` as a provider-neutral server-to-server transport primitive. It requires HTTPS, server-held bearer credentials, opaque request context and a bounded timeout; it makes one request only and never retries automatically.
 - Response parsing is streamed and capped at 16 KiB. The envelope must contain exactly `keyId`, `signedPayload` and `signature`; the result remains `unverified` until the separate trusted-key verifier validates it.
+- Signed evidence validation now requires exact model provenance claims: artifact ID/digest, model version, preprocessing, liveness method, face comparison, threshold policy and evaluation report versions. Missing or malformed provenance fails closed; the evaluator returns provenance metadata for audit/policy layers.
 - Timeout covers both response headers and body consumption. Provider errors and exception text are replaced with generic fail-closed outcomes.
 - Added synthetic tests for successful envelope transport, no retry, timeout, network failure, non-2xx, content-type, malformed/extra/oversized response and invalid configuration.
 - This transport is not wired to the public Worker route. No inference provider, secret, signer, model or media storage is configured. A shared/durable circuit breaker, signed model provenance and independent model evaluation remain pending.
