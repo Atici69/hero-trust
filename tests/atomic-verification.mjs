@@ -55,6 +55,16 @@ async function setupEvidence(subjectId, challengeId, { livenessPassed = true, fa
     challengeId, issuedAt, expiresAt,
     liveness: { passed: livenessPassed, modelVersion: "live-test-v1" },
     faceMatch: { passed: facePassed, modelVersion: "face-test-v1" }
+    provenance: {
+      modelArtifactId: "artifact-test-v1",
+      modelDigest: "sha256:" + "a".repeat(64),
+      modelVersion: "model-test-v1",
+      preprocessingVersion: "preprocess-v1",
+      livenessMethodVersion: "liveness-method-v1",
+      faceComparisonVersion: "face-method-v1",
+      thresholdPolicyVersion: "threshold-v1",
+      evaluationReportVersion: "evaluation-v1"
+    },
   };
   const signedPayload = JSON.stringify(payload);
   const signature = Buffer.from(await webcrypto.subtle.sign(
