@@ -160,3 +160,12 @@ Update this document as each item is implemented and verified. Mark an item comp
 - Added `docs/node-sdk.md` with server-only credential handling and the current API limitations.
 - GitHub Actions run [#178](https://github.com/Atici69/hero-trust/actions/runs/48875819912) passed syntax checks and the complete test suite at commit `153dfabbad84f6a85ae6c11c3881f0544526ce53`.
 - This SDK is a reusable integration component, not a live Hero Taksi connection. No tenant key, deployed endpoint or production integration is configured.
+
+
+## Verified integration discovery — HeroTaksi
+
+- Confirmed the current HeroTaksi code repository as `Atici69/hoptaksi`; its README identifies the passenger app, driver app and shared Worker.
+- Reviewed the existing identity path in `server/worker.js`: authenticated driver selfie submission, AES-GCM encryption, seven-day cleanup, driver status and administrator manual review routes.
+- Confirmed the current HeroTaksi flow is manual review; it does not perform automatic liveness detection or face matching.
+- Added `docs/hero-taksi-integration.md` with route mapping, server-only credential boundary, opaque subject requirements, migration sequence and release safeguards.
+- No live HERO TRUST endpoint, tenant credential, private media pipeline or inference provider is configured. Therefore the application code has not yet been connected and existing manual review must remain in place.
