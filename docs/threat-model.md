@@ -32,7 +32,7 @@ Pseudonymous subject references remain linkable data. They must not be treated a
 
 ### Logging minimization
 
-- The Worker currently does not write request bodies, authorization headers, tenant API keys, Access JWTs, subject references, challenge IDs, inference evidence or media to application logs.
+- The Worker currently does not write request bodies, authorization headers, tenant API keys, Access JWTs, subject references, challenge IDs, inference evidence or media to application logs. Keep this as a deliberate no-request-logging default.
 - Preserve that default. Operational telemetry may contain only a fixed event name, route template, HTTP status, elapsed-time bucket, and a randomly generated correlation ID.
 - Never log full URLs with query strings, request/response bodies, headers, exception messages from untrusted input, raw database rows, cursor payloads, or user-supplied identifiers.
 - Do not include raw subject references or tenant API-key identifiers in metric labels; high-cardinality identifiers can also expose relationships.
@@ -79,8 +79,9 @@ These are release requirements, not claims that the current system is compliant.
 
 ## 6. Known gaps in the current baseline
 
-- No private media upload/storage pipeline or deletion worker exists.
+- No private media upload/storage pipeline or deletion worker exists; the provider-neutral design is documented but not implemented.
 - No trusted inference runtime is configured; `POST /v1/verifications` intentionally returns `503 inference_not_configured`.
+- Public Worker database failures now return generic non-cacheable 503 responses; regression tests verify SQL details are not exposed.
 - No operator console, monitoring/alerting, external penetration test or production deployment is claimed complete.
 - Retention schedules, backup expiry, deletion evidence, incident runbooks and privacy/legal approvals are not yet established.
 - Challenge cleanup is configurable and opt-in through `CHALLENGE_RETENTION_MS`; no retention period is assumed. It deletes only expired challenges without dependent verification rows. The organization still must approve the duration, and audit, backup and future media deletion remain separate.
