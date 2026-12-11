@@ -124,28 +124,74 @@ function pageSize(value = 50) {
   return value;
 }
 
-export async function listTenants(db, env, claims, { limit = 50 } = {}) {
+function encodePageCursor(kind, createdAt, id) {
+  const bytes = new TextEncoder().encode(JSON.stringify({ v: 1, k: kind, t: Number(createdAt), i: id }));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
+
+function decodePageCursor(value, kind) {
+  if (value == null) return null;
+  if (typeof value !== "string" || value.length < 1 || value.length > 512 ||
+      !/^[A-Za-z0-9_-]+$/.test(value)) throw new TypeError("Invalid page cursor");
+  try {
+    const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+    const binary = atob(base64 + "=".repeat((4 - base64.length % 4) % 4));
+    const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+    const payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    if (!payload || Object.keys(payload).sort().join(",") !== "i,k,t,v" ||
+        payload.v !== 1 || payload.k !== kind || !Number.isSafeInteger(payload.t) ||
+        payload.t < 0 || typeof payload.i !== "string" ||
+        !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(payload.i)) {
+      throw new Error("invalid_cursor_payload");
+    }
+    return payload;
+  } catch {
+    throw new TypeError("Invalid page cursor");
+  }
+}
+
+function makePage(rows, limit, kind, mapRow) {
+  const hasMore = rows.length > limit;
+  const pageRows = hasMore ? rows.slice(0, limit) : rows;
+  const items = pageRows.map(mapRow);
+  const last = pageRows.at(-1);
+  return Object.freeze({
+    items,
+    nextCursor: hasMore && last ? encodePageCursor(kind, last.created_at, last.cursor_id) : null
+  });
+}
+
+export async function listTenants(db, env, claims, { limit = 50, cursor = null } = {}) {
   requirePermission(claims, "tenant:read", env);
-  const size = pageSize(limit);
-  const result = await db.prepare(`SELECT tenant_id, display_name, status, created_at, updated_at
-    FROM hero_trust_tenants ORDER BY created_at DESC, tenant_id ASC LIMIT ?`).bind(size).all();
-  return (result?.results ?? []).map(row => Object.freeze({
+  const size = pageSize(limit), after = decodePageCursor(cursor, "tenants");
+  const where = after ? "WHERE (created_at < ? OR (created_at = ? AND tenant_id > ?))" : "";
+  const args = after ? [after.t, after.t, after.i, size + 1] : [size + 1];
+  const result = await db.prepare(`SELECT tenant_id, display_name, status, created_at, updated_at,
+      tenant_id AS cursor_id
+    FROM hero_trust_tenants ${where}
+    ORDER BY created_at DESC, tenant_id ASC LIMIT ?`).bind(...args).all();
+  return makePage(result?.results ?? [], size, "tenants", row => Object.freeze({
     tenantId: row.tenant_id, name: row.display_name, status: row.status,
     createdAt: Number(row.created_at), updatedAt: Number(row.updated_at)
   }));
 }
 
-export async function listOperatorAuditEvents(db, env, claims, { limit = 50 } = {}) {
+export async function listOperatorAuditEvents(db, env, claims, { limit = 50, cursor = null } = {}) {
   requirePermission(claims, "audit:read", env);
-  const size = pageSize(limit);
-  const result = await db.prepare(`SELECT event_id, actor_subject, tenant_id, resource_id, action, reason_code, created_at
-    FROM hero_trust_operator_audit ORDER BY created_at DESC, event_id DESC LIMIT ?`).bind(size).all();
-  return (result?.results ?? []).map(row => Object.freeze({
+  const size = pageSize(limit), after = decodePageCursor(cursor, "audit");
+  const where = after ? "WHERE (created_at < ? OR (created_at = ? AND event_id < ?))" : "";
+  const args = after ? [after.t, after.t, after.i, size + 1] : [size + 1];
+  const result = await db.prepare(`SELECT event_id, actor_subject, tenant_id, resource_id, action, reason_code,
+      created_at, event_id AS cursor_id
+    FROM hero_trust_operator_audit ${where}
+    ORDER BY created_at DESC, event_id DESC LIMIT ?`).bind(...args).all();
+  return makePage(result?.results ?? [], size, "audit", row => Object.freeze({
     eventId: row.event_id, actor: row.actor_subject, tenantId: row.tenant_id,
     resourceId: row.resource_id, action: row.action, reasonCode: row.reason_code, createdAt: Number(row.created_at)
   }));
 }
-
 
 export async function rotateTenantKey(db, env, claims, {
   tenantId, oldKeyId, newKeyId, scopes, now = Date.now(), expiresAt = null,
@@ -197,14 +243,22 @@ export async function rotateTenantKey(db, env, claims, {
 
 
 export async function listTenantKeys(db, env, claims, {
-  tenantId, limit = 50
+  tenantId, limit = 50, cursor = null
 } = {}) {
   requirePermission(claims, "tenant:read", env);
   const tenant = code(tenantId, "tenantId"), size = pageSize(limit);
-  const result = await db.prepare(`SELECT key_id, scopes_json, created_at, expires_at, revoked_at
-    FROM hero_trust_tenant_api_keys WHERE tenant_id = ?
-    ORDER BY created_at DESC, key_id ASC LIMIT ?`).bind(tenant, size).all();
-  return (result?.results ?? []).map(row => {
+  const after = decodePageCursor(cursor, "keys:" + tenant);
+  const where = after
+    ? "AND (created_at < ? OR (created_at = ? AND key_id > ?))"
+    : "";
+  const args = after
+    ? [tenant, after.t, after.t, after.i, size + 1]
+    : [tenant, size + 1];
+  const result = await db.prepare(`SELECT key_id, scopes_json, created_at, expires_at, revoked_at,
+      key_id AS cursor_id
+    FROM hero_trust_tenant_api_keys WHERE tenant_id = ? ${where}
+    ORDER BY created_at DESC, key_id ASC LIMIT ?`).bind(...args).all();
+  return makePage(result?.results ?? [], size, "keys:" + tenant, row => {
     let scopes;
     try {
       scopes = JSON.parse(row.scopes_json);
