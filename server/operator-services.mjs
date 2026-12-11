@@ -66,7 +66,7 @@ export async function changeTenantStatus(db, env, claims, {
   const results = await db.batch([
     db.prepare(`UPDATE hero_trust_tenants SET status = ?, updated_at = ?, operator_event_id = ?
       WHERE tenant_id = ? AND status <> ?`).bind(status, now, event, tenant, status),
-    auditStatement(db, { id: eventId(), actorSubject: subject, tenantId: tenant,
+    auditStatement(db, { id: event, actorSubject: subject, tenantId: tenant,
       action, reasonCode: "operator_request", now,
       condition: "EXISTS (SELECT 1 FROM hero_trust_tenants WHERE tenant_id = ? AND operator_event_id = ?)",
       conditionArgs: [tenant, event] })
@@ -85,12 +85,12 @@ export async function issueTenantKey(db, env, claims, {
   const event = eventId();
   const results = await db.batch([
     db.prepare(`INSERT INTO hero_trust_tenant_api_keys
-      (key_id, tenant_id, key_hash, scopes_json, created_at, expires_at, revoked_at)
-      SELECT ?, ?, ?, ?, ?, ?, NULL
+      (key_id, tenant_id, key_hash, scopes_json, created_at, expires_at, revoked_at, operator_event_id)
+      SELECT ?, ?, ?, ?, ?, ?, NULL, ?
       WHERE EXISTS (SELECT 1 FROM hero_trust_tenants WHERE tenant_id = ? AND status = 'active')`)
       .bind(record.keyId, record.tenantId, record.keyHash, JSON.stringify(record.scopes),
-        record.createdAt, record.expiresAt, tenant),
-    auditStatement(db, { id: eventId(), actorSubject: subject, tenantId: tenant,
+        record.createdAt, record.expiresAt, event, tenant),
+    auditStatement(db, { id: event, actorSubject: subject, tenantId: tenant,
       action: "tenant:key:issue", reasonCode: "operator_request", now,
       condition: "EXISTS (SELECT 1 FROM hero_trust_tenant_api_keys WHERE key_id = ? AND tenant_id = ? AND operator_event_id = ?)",
       conditionArgs: [record.keyId, tenant, event] })
@@ -110,7 +110,7 @@ export async function revokeTenantKey(db, env, claims, {
   const results = await db.batch([
     db.prepare(`UPDATE hero_trust_tenant_api_keys SET revoked_at = ?, operator_event_id = ?
       WHERE tenant_id = ? AND key_id = ? AND revoked_at IS NULL`).bind(now, event, tenant, key),
-    auditStatement(db, { id: eventId(), actorSubject: subject, tenantId: tenant,
+    auditStatement(db, { id: event, actorSubject: subject, tenantId: tenant,
       action: "tenant:key:revoke", reasonCode: "operator_request", now,
       condition: "EXISTS (SELECT 1 FROM hero_trust_tenant_api_keys WHERE key_id = ? AND tenant_id = ? AND operator_event_id = ?)",
       conditionArgs: [key, tenant, event] })
