@@ -88,6 +88,13 @@ try {
   assert.equal(response.status,401);
   const stored=raw.prepare("SELECT key_hash FROM hero_trust_tenant_api_keys WHERE key_id='route-key'").get();
   assert.equal(stored.key_hash===key.token,false);
+  response=await worker.fetch(request("/operator/v1/tenants/tenant-route/keys",{access:readerToken}),env);
+  assert.equal(response.status,200);
+  const listedKeys=(await response.json()).keys;
+  assert.equal(listedKeys.length,1);
+  assert.equal(listedKeys[0].keyId,"route-key");
+  assert.equal("keyHash" in listedKeys[0],false);
+  assert.equal("token" in listedKeys[0],false);
 
   response=await worker.fetch(request("/operator/v1/tenants/tenant-route/keys/route-key/rotate",{
     method:"POST",access:issuerToken,body:{new_key_id:"should-not-issue",scopes:["verification:read"]}
@@ -102,6 +109,8 @@ try {
   assert.match(rotated.token,/^ht_live_/);
   assert.equal(raw.prepare("SELECT revoked_at FROM hero_trust_tenant_api_keys WHERE key_id='route-key'").get().revoked_at!==null,true);
   assert.equal(raw.prepare("SELECT key_hash FROM hero_trust_tenant_api_keys WHERE key_id='route-key-v2'").get().key_hash===rotated.token,false);
+  response=await worker.fetch(request("/operator/v1/tenants/tenant-route/keys"),env);
+  assert.equal((await response.json()).keys.length,2);
 
   response=await worker.fetch(request("/operator/v1/tenants/tenant-route/keys/route-key-v2",{method:"DELETE"}),env);
   assert.equal(response.status,200);
