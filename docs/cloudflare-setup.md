@@ -69,7 +69,18 @@ Never paste live values into GitHub issues, source files, chat logs, APKs, or br
 
 The example config registers a 15-minute Cron Trigger. Confirm that the trigger is visible in the Cloudflare Worker settings after deployment. The scheduled handler deletes expired rate-limit counters; without the trigger, counters still roll over but old rows accumulate.
 
-## 4. Pre-deployment checks
+## 4. Challenge retention policy
+
+The scheduled handler supports an optional Worker variable named `CHALLENGE_RETENTION_MS`. It must be a positive integer duration in milliseconds and is intentionally not assigned a default.
+
+- Leave it unset until the responsible organization and qualified privacy/legal reviewers approve the challenge-record retention period.
+- When configured, cleanup deletes only expired challenge rows older than that period that have no verification row depending on them.
+- Verification-linked challenge records are retained; operator and end-user audit retention is a separate policy and is not changed by this setting.
+- This is not a complete data-subject deletion workflow and does not delete audit history, backups, future media or derived templates.
+
+Do not choose a retention duration merely to make the cleanup test pass. Record the approved value and its owner in the organization's privacy/retention register before configuring the Worker.
+
+## 5. Pre-deployment checks
 
 ```sh
 npm run check
@@ -83,6 +94,6 @@ Then verify in a non-production Cloudflare Access application and disposable D1 
 - Tenant and subject challenge rate limits return HTTP 429.
 - Key plaintext is returned only during issuance and only its hash is stored.
 - Tenant/key mutations and audit rows commit atomically.
-- Cron cleanup removes expired rate-limit rows.
+- Cron cleanup removes expired rate-limit rows; challenge cleanup remains disabled until an approved `CHALLENGE_RETENTION_MS` is configured.
 
 Only after those checks should the production hostname and production D1 be configured. No deployment is performed by this template.
