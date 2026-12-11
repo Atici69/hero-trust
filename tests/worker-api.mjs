@@ -7,17 +7,38 @@ import { createTenant } from "../server/tenant-store.mjs";
 import { createTenantApiKey, insertTenantApiKey } from "../server/tenant-auth.mjs";
 
 const raw = new DatabaseSync(":memory:");
-for (const migration of ["0001_hero_trust.sql", "0002_tenant_api_keys.sql", "0003_tenants.sql", "0006_rate_limits.sql"]) {
+for (const migration of ["0001_hero_trust.sql", "0002_tenant_api_keys.sql", "0003_tenants.sql", "0006_rate_limits.sql", "0008_challenge_audit_atomicity.sql"]) {
   raw.exec(readFileSync(new URL("../migrations/" + migration, import.meta.url), "utf8"));
 }
 const db = {
+  failNextBatch: false,
   prepare(sql) {
-    let args = [];
-    return {
-      bind(...values) { args = values; return this; },
-      async run() { const r = raw.prepare(sql).run(...args); return { meta: { changes: Number(r.changes) } }; },
-      async first() { return raw.prepare(sql).get(...args) ?? null; }
+    const statement = {
+      sql, args: [],
+      bind(...values) { this.args = values; return this; },
+      async run() { const r = raw.prepare(this.sql).run(...this.args); return { meta: { changes: Number(r.changes) } }; },
+      async first() { return raw.prepare(this.sql).get(...this.args) ?? null; }
     };
+    return statement;
+  },
+  async batch(statements) {
+    raw.exec("BEGIN IMMEDIATE");
+    try {
+      const results = [];
+      for (let i = 0; i < statements.length; i++) {
+        if (this.failNextBatch && i === 1) {
+          this.failNextBatch = false;
+          throw new Error("injected_audit_write_failure");
+        }
+        const result = raw.prepare(statements[i].sql).run(...statements[i].args);
+        results.push({ meta: { changes: Number(result.changes) } });
+      }
+      raw.exec("COMMIT");
+      return results;
+    } catch (error) {
+      raw.exec("ROLLBACK");
+      throw error;
+    }
   }
 };
 const now = Date.now();
@@ -46,6 +67,18 @@ response = await worker.fetch(request("/v1/challenges", {
   method: "POST", subject: "driver:1", body: { purpose: "driver_onboarding" }
 }), env);
 assert.equal(response.status, 401);
+
+// Challenge and audit persistence must roll back together if the audit write fails.
+const challengesBeforeFailure = raw.prepare("SELECT COUNT(*) AS n FROM hero_trust_challenges").get().n;
+const auditsBeforeFailure = raw.prepare("SELECT COUNT(*) AS n FROM hero_trust_audit").get().n;
+db.failNextBatch = true;
+response = await worker.fetch(request("/v1/challenges", {
+  method: "POST", token: issued.token, subject: "driver:atomic-failure",
+  body: { purpose: "driver_onboarding" }
+}), env);
+assert.equal(response.status, 503);
+assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM hero_trust_challenges").get().n, challengesBeforeFailure);
+assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM hero_trust_audit").get().n, auditsBeforeFailure);
 
 response = await worker.fetch(request("/v1/challenges", {
   method: "POST", token: issued.token, subject: "driver:1", body: { purpose: "driver_onboarding" }
