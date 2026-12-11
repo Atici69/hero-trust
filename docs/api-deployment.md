@@ -9,6 +9,7 @@ The HTTP adapter is a Cloudflare Worker in `server/worker.mjs`. It requires a D1
 3. `migrations/0003_tenants.sql`
 4. `migrations/0004_operator_audit.sql`
 5. `migrations/0005_operator_event_markers.sql`
+6. `migrations/0006_rate_limits.sql`
 
 The repository does not contain a production D1 database ID, Cloudflare account configuration, production domain binding or deployed endpoint. Do not deploy until those values are provisioned in the intended Cloudflare account.
 
@@ -21,6 +22,10 @@ The repository does not contain a production D1 database ID, Cloudflare account 
 - Never let an untrusted browser/mobile client choose the subject header; never put a tenant key in an APK or browser bundle.
 - Grant only required scopes: `verification:create` and/or `verification:read`.
 - Suspend tenants and revoke keys through trusted operator tooling.
+
+## Rate limiting and scheduled maintenance
+
+Challenge issuance is limited to 10 requests per trusted subject per minute and 120 per tenant per minute. Subject identifiers are stored only as SHA-256 digests in the rate-limit table. Configure a Cloudflare Worker Cron Trigger (for example, every 15 minutes) to invoke the `scheduled` handler; it deletes expired counters. Until that Cron Trigger is configured, expired counter rows are not automatically cleaned up.
 
 ## Implemented routes
 
