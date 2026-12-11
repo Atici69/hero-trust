@@ -26,6 +26,10 @@ jobs:
       - name: Validate static website
         run: |
           test -s website/index.html
+          test -s website/admin/index.html
+          grep -q "Yönetim Paneli Önizlemesi" website/admin/index.html
+          grep -q "yalnızca tasarım ve kullanım akışı demosudur" website/admin/index.html
+          grep -q "gerçek veri bağlantısı veya yönetim işlemi bulunmaz" website/admin/index.html
           grep -q '<title>HERO TRUST' website/index.html
           grep -q 'name="viewport"' website/index.html
       - name: Validate audience paths and disclosures
