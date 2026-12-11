@@ -72,6 +72,45 @@ response = await worker.fetch(request("/v1/verifications/not-a-real-id", {
 }), env);
 assert.equal(response.status, 404);
 
+const fixtureHash = "a".repeat(64);
+raw.prepare(`INSERT INTO hero_trust_challenges
+  (challenge_hash, tenant_id, subject_id, purpose, issued_at, expires_at, consumed_at, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+  .run(fixtureHash, "tenant-test", "driver:1", "driver_onboarding", now, now + 60_000, now + 1, now);
+raw.prepare(`INSERT INTO hero_trust_verifications
+  (verification_id, challenge_hash, tenant_id, subject_id, status, reason_code,
+   inference_issuer, liveness_model_version, face_model_version,
+   evidence_issued_at, evidence_expires_at, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  .run("verification-owned", fixtureHash, "tenant-test", "driver:1", "manual_review",
+    "liveness_not_confirmed", "test-inference", "live-test", "face-test",
+    now, now + 30_000, now);
+
+response = await worker.fetch(request("/v1/verifications/verification-owned", {
+  token: issued.token, subject: "driver:1"
+}), env);
+assert.equal(response.status, 200);
+const owned = await response.json();
+assert.equal(owned.status, "manual_review");
+assert.equal(owned.created_at, new Date(now).toISOString());
+assert.equal("updated_at" in owned, false);
+
+response = await worker.fetch(request("/v1/verifications/verification-owned", {
+  token: issued.token, subject: "driver:2"
+}), env);
+assert.equal(response.status, 404);
+
+await createTenant(db, { tenantId: "tenant-other", name: "Other tenant", now });
+const otherKey = await createTenantApiKey({
+  tenantId: "tenant-other", keyId: "key-other",
+  scopes: ["verification:read"], now, cryptoApi: webcrypto
+});
+await insertTenantApiKey(db, otherKey.record);
+response = await worker.fetch(request("/v1/verifications/verification-owned", {
+  token: otherKey.token, subject: "driver:1"
+}), env);
+assert.equal(response.status, 404);
+
 response = await worker.fetch(request("/v1/challenges", {
   method: "POST", token: issued.token, subject: "../unsafe", body: { purpose: "passenger_identity" }
 }), env);
