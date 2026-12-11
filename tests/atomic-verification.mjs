@@ -49,10 +49,10 @@ const now = Date.now();
 const keyPair = await webcrypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
 const publicKeyJwk = await webcrypto.subtle.exportKey("jwk", keyPair.publicKey);
 
-async function setupEvidence(subjectId, challengeId, { livenessPassed = true, facePassed = true } = {}) {
+async function setupEvidence(subjectId, challengeId, { livenessPassed = true, facePassed = true, issuedAt = now - 500, expiresAt = now + 30_000 } = {}) {
   const payload = {
     issuer: "test-inference", audience: "hero-trust-test", subject: subjectId,
-    challengeId, issuedAt: now - 500, expiresAt: now + 30_000,
+    challengeId, issuedAt, expiresAt,
     liveness: { passed: livenessPassed, modelVersion: "live-test-v1" },
     faceMatch: { passed: facePassed, modelVersion: "face-test-v1" }
   };
@@ -114,6 +114,20 @@ await assert.rejects(recordVerificationAtomically(db, {
 }));
 assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM hero_trust_verifications").get().n, 1);
 assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM hero_trust_audit WHERE event_type = 'verification_recorded'").get().n, 1);
+
+// Evidence must have been issued inside the challenge's validity window.
+const staleWindowChallenge = await newChallenge("driver-stale-window", "audit-challenge-stale-window");
+const staleWindowEvidence = await setupEvidence("driver-stale-window", staleWindowChallenge.id, {
+  issuedAt: now - 2_000
+});
+await assert.rejects(recordVerificationAtomically(db, {
+  verificationId: "verification-stale-window", eventId: "audit-stale-window",
+  tenantId: "tenant-a", subjectId: "driver-stale-window",
+  purpose: "driver_onboarding", evidence: staleWindowEvidence, now
+}));
+const staleWindowHash = await (await import("../server/hero-trust-store.mjs")).hashChallengeId(staleWindowChallenge.id, webcrypto);
+assert.equal(raw.prepare("SELECT consumed_at FROM hero_trust_challenges WHERE challenge_hash = ?")
+  .get(staleWindowHash).consumed_at, null);
 
 // Two concurrent submissions for the same challenge can commit only one decision.
 const concurrentChallenge = await newChallenge("driver-concurrent", "audit-challenge-concurrent");
