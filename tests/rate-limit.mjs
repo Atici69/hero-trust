@@ -29,6 +29,12 @@ const tenantBlocked=await consumeRateLimit(db,{tenantId:"tenant-a",subjectId:"te
 assert.equal(tenantOne.allowed,true);
 assert.equal(tenantTwo.allowed,true);
 assert.equal(tenantBlocked.allowed,false);
+const concurrent=await Promise.all(Array.from({length:20},()=>consumeRateLimit(db,{
+  tenantId:"tenant-concurrent",subjectId:"same-subject",bucket:"challenge_subject",
+  limit:5,now,hmacKey:"c".repeat(64),cryptoApi:webcrypto
+})));
+assert.equal(concurrent.filter(item=>item.allowed).length,5);
+assert.equal(concurrent.filter(item=>!item.allowed).length,15);
 const stored=raw.prepare("SELECT subject_hash FROM hero_trust_rate_limits LIMIT 1").get();
 assert.match(stored.subject_hash,/^[a-f0-9]{64}$/);
 assert.equal(stored.subject_hash.includes("driver-42"),false);
