@@ -61,6 +61,24 @@ response = await worker.fetch(request("/v1/challenges", {
 }), env);
 assert.equal(response.status, 400);
 
+// Reject absent/invalid trusted subject context and unexpected request fields.
+response = await worker.fetch(request("/v1/challenges", {
+  method: "POST", token: issued.token, body: { purpose: "driver_onboarding" }
+}), env);
+assert.equal(response.status, 400);
+
+response = await worker.fetch(request("/v1/challenges", {
+  method: "POST", token: issued.token, subject: "driver:1",
+  body: { purpose: "driver_onboarding", tenant_id: "tenant-other" }
+}), env);
+assert.equal(response.status, 400);
+
+response = await worker.fetch(request("/v1/challenges", {
+  method: "POST", token: issued.token, subject: "driver:1",
+  body: ["driver_onboarding"]
+}), env);
+assert.equal(response.status, 400);
+
 response = await worker.fetch(request("/v1/verifications", {
   method: "POST", token: issued.token, subject: "driver:1", body: { challenge_id: challenge.challenge_id }
 }), env);
@@ -110,6 +128,21 @@ response = await worker.fetch(request("/v1/verifications/verification-owned", {
   token: otherKey.token, subject: "driver:1"
 }), env);
 assert.equal(response.status, 404);
+
+// A read-only tenant credential cannot create a challenge.
+response = await worker.fetch(request("/v1/challenges", {
+  method: "POST", token: otherKey.token, subject: "driver:1",
+  body: { purpose: "driver_onboarding" }
+}), env);
+assert.equal(response.status, 401);
+
+// Suspending a tenant immediately disables its previously issued key.
+raw.prepare("UPDATE hero_trust_tenants SET status = 'suspended' WHERE tenant_id = ?").run("tenant-test");
+response = await worker.fetch(request("/v1/challenges", {
+  method: "POST", token: issued.token, subject: "driver:1",
+  body: { purpose: "driver_onboarding" }
+}), env);
+assert.equal(response.status, 401);
 
 response = await worker.fetch(request("/v1/challenges", {
   method: "POST", token: issued.token, subject: "../unsafe", body: { purpose: "passenger_identity" }
