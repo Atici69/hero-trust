@@ -10,8 +10,8 @@ This register must be completed by the responsible organization with qualified p
 |---|---|---|---|---|---|---|
 | Tenant API-key digest and scope metadata | Authenticate server-to-server integration | D1 | TBD | Key revocation / tenant closure policy | TBD | Security owner — pending |
 | Operator identity reference and action audit | Attribute privileged operations | D1 | TBD | Approved audit-retention policy | TBD | Security + privacy owner — pending |
-| Opaque end-user subject reference | Bind challenge and verification to authenticated account | D1 | TBD | Account deletion / tenant contract / legal hold policy | TBD | Product + privacy owner — pending |
-| Challenge hash and purpose | Prevent replay and bind capture attempt | D1 | Configurable cleanup exists; approved duration not set | Expiry plus approved retention period, if no dependent verification exists | TBD | Privacy owner — pending |
+| Opaque end-user subject reference | Bind challenge and verification to authenticated account | D1 | Pseudonymous, linkable personal data; never direct identifiers | TBD | Account deletion / tenant contract / legal hold policy | TBD | Product + privacy owner — pending |
+| Challenge hash and purpose | Prevent replay and bind capture attempt | D1 | Short-lived security metadata; cleanup is configurable but approved duration is not set | Expiry plus approved retention period, if no dependent verification exists | TBD | Privacy owner — pending |
 | Verification status and reason code | Return scoped verification state | D1 | TBD | Approved account/verification retention policy | TBD | Product + privacy owner — pending |
 | Biometric source media | Not accepted by current API | Not configured | Prohibited until approved | Must define before ingestion | Must define before ingestion | Privacy/legal + security — blocking |
 | Derived biometric templates/features | Not implemented | Not configured | Prohibited until approved | Must define before inference | Must define before inference | Privacy/legal + security — blocking |
