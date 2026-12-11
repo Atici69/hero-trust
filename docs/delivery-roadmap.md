@@ -24,8 +24,8 @@ Exit gate: all route, store, migration and security regression tests pass; docum
 
 ## Phase 1 — Threat model and privacy engineering
 
-1. Document assets, trust boundaries, abuse cases, attacker capabilities and mitigations.
-2. Define tenant/subject data classification and minimize identifiers in logs.
+1. [x] Draft assets, trust boundaries, abuse cases and mitigations in `docs/threat-model.md`; independent review remains open.
+2. [ ] Define tenant/subject data classification and minimize identifiers in logs.
 3. Specify retention periods, deletion triggers, backup expiry, incident response and access review owners with qualified privacy/legal input.
 4. Keep raw media ingestion disabled until the required lawful basis, notice and retention decisions are approved.
 5. Define human review, appeal/correction and uncertain-result behavior.
@@ -105,6 +105,7 @@ Exit gate: all critical/high findings resolved, qualified legal/privacy approval
 - Request JSON is read with a streaming byte limit and strict `application/json` media-type validation.
 - Challenge and challenge-audit persistence use one transactional D1 batch with failure-injection coverage.
 - Operator tenant, API-key and audit listings use stable cursor pagination with bounded page sizes.
+- A threat-model/privacy-engineering baseline is drafted in `docs/threat-model.md`; it is not a legal or independent security approval.
 - `POST /v1/verifications` intentionally returns `503 inference_not_configured`.
 - No live inference service, private media pipeline, Cloudflare account configuration, deployed endpoint, operator UI, KVKK approval or Hero Taksi integration is claimed complete.
 
@@ -113,6 +114,6 @@ Exit gate: all critical/high findings resolved, qualified legal/privacy approval
 - Transactional challenge plus audit write, including rollback injection test: complete.
 - Strict JSON media-type enforcement and regression tests: complete.
 - Cursor pagination for tenant, key and audit metadata lists, including continuation and invalid-cursor tests: complete.
-- CI has passed for the code changes; documentation updates are awaiting the current workflow result.
+- GitHub Actions passed the complete test suite for the current API-hardening changes; the latest documentation-only commit is also running CI.
 
 Update this document as each item is implemented and verified. Mark an item complete only when its tests and evidence exist; a design note alone is not implementation.
