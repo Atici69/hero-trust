@@ -165,5 +165,12 @@ response = await worker.fetch(request("/v1/challenges", {
 assert.equal(response.status, 429);
 assert.equal((await response.json()).error, "rate_limited");
 
+// Scheduled maintenance removes expired rate-limit counters.
+raw.prepare(`INSERT INTO hero_trust_rate_limits
+  (tenant_id, subject_hash, bucket, window_start, request_count, expires_at)
+  VALUES (?, ?, ?, ?, ?, ?)`).run("tenant-test", "b".repeat(64), "old_bucket", 0, 1, 1);
+await worker.scheduled({ scheduledTime: Date.now() }, env);
+assert.equal(raw.prepare("SELECT COUNT(*) n FROM hero_trust_rate_limits WHERE expires_at <= ?").get(Date.now()).n, 0);
+
 raw.close();
 console.log("HERO TRUST Worker API tests passed");
