@@ -106,6 +106,7 @@ Exit gate: all critical/high findings resolved, qualified legal/privacy approval
 - Challenge and challenge-audit persistence use one transactional D1 batch with failure-injection coverage.
 - Operator tenant, API-key and audit listings use stable cursor pagination with bounded page sizes.
 - A threat-model/privacy-engineering baseline is drafted in `docs/threat-model.md`; it is not a legal or independent security approval.
+- Expired orphaned challenge cleanup is implemented behind the optional `CHALLENGE_RETENTION_MS` setting; the setting remains unset until an approved retention period exists.
 - `POST /v1/verifications` intentionally returns `503 inference_not_configured`.
 - No live inference service, private media pipeline, Cloudflare account configuration, deployed endpoint, operator UI, KVKK approval or Hero Taksi integration is claimed complete.
 
@@ -114,6 +115,7 @@ Exit gate: all critical/high findings resolved, qualified legal/privacy approval
 - Transactional challenge plus audit write, including rollback injection test: complete.
 - Strict JSON media-type enforcement and regression tests: complete.
 - Cursor pagination for tenant, key and audit metadata lists, including continuation and invalid-cursor tests: complete.
+- Opt-in expired-challenge cleanup, invalid-policy rejection and verification-linked retention tests: complete.
 - GitHub Actions run `48858526931` passed syntax checks and the complete test suite for commit `906624d4246cde7e970243f5438ed5ddf2044eda`.
 
 Update this document as each item is implemented and verified. Mark an item complete only when its tests and evidence exist; a design note alone is not implementation.
