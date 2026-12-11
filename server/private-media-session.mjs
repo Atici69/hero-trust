@@ -49,7 +49,7 @@ export function transitionPrivateMediaSession(session, nextState, {
   if (!STATES.has(nextState) || !NEXT[session.state].has(nextState)) {
     throw new TypeError("Invalid media session transition");
   }
-  if (now < session.createdAt) throw new TypeError("Invalid transition time");
+  if (now < session.updatedAt) throw new TypeError("Invalid transition time");
   let reason = session.deletionReason;
   let confirmedAt = session.deletionConfirmedAt;
   if (nextState === "deletion_pending") {
