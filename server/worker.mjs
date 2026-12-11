@@ -192,7 +192,12 @@ async function operatorRequest(request, env, url) {
 }
 
 async function createChallenge(request, env) {
-  const auth = await authenticateTenantRequest(request, env.DB, "verification:create");
+  let auth;
+  try {
+    auth = await authenticateTenantRequest(request, env.DB, "verification:create");
+  } catch {
+    return json({ error: "service_unavailable" }, 503);
+  }
   if (!auth) return json({ error: "unauthorized" }, 401);
   const subject = subjectFromRequest(request);
   if (!subject) return json({ error: "invalid_subject_context" }, 400);
@@ -241,21 +246,30 @@ async function createChallenge(request, env) {
 }
 
 async function getVerification(request, env, verificationId) {
-  const auth = await authenticateTenantRequest(request, env.DB, "verification:read");
+  let auth;
+  try {
+    auth = await authenticateTenantRequest(request, env.DB, "verification:read");
+  } catch {
+    return json({ error: "service_unavailable" }, 503);
+  }
   if (!auth) return json({ error: "unauthorized" }, 401);
   const subject = subjectFromRequest(request);
   if (!subject || !validCode(verificationId)) return json({ error: "not_found" }, 404);
-  const row = await env.DB.prepare(`SELECT verification_id, status, reason_code, created_at
-    FROM hero_trust_verifications
-    WHERE verification_id = ? AND tenant_id = ? AND subject_id = ? LIMIT 1`)
-    .bind(verificationId, auth.tenantId, subject).first();
-  if (!row) return json({ error: "not_found" }, 404);
-  return json({
-    verification_id: row.verification_id,
-    status: row.status,
-    reason_code: row.reason_code,
-    created_at: new Date(Number(row.created_at)).toISOString()
-  });
+  try {
+    const row = await env.DB.prepare(`SELECT verification_id, status, reason_code, created_at
+      FROM hero_trust_verifications
+      WHERE verification_id = ? AND tenant_id = ? AND subject_id = ? LIMIT 1`)
+      .bind(verificationId, auth.tenantId, subject).first();
+    if (!row) return json({ error: "not_found" }, 404);
+    return json({
+      verification_id: row.verification_id,
+      status: row.status,
+      reason_code: row.reason_code,
+      created_at: new Date(Number(row.created_at)).toISOString()
+    });
+  } catch {
+    return json({ error: "service_unavailable" }, 503);
+  }
 }
 
 export default {
@@ -273,7 +287,12 @@ export default {
     const match = /^\/v1\/verifications\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})$/.exec(url.pathname);
     if (request.method === "GET" && match) return getVerification(request, env, match[1]);
     if (request.method === "POST" && url.pathname === "/v1/verifications") {
-      const auth = await authenticateTenantRequest(request, env.DB, "verification:create");
+      let auth;
+      try {
+        auth = await authenticateTenantRequest(request, env.DB, "verification:create");
+      } catch {
+        return json({ error: "service_unavailable" }, 503);
+      }
       if (!auth) return json({ error: "unauthorized" }, 401);
       if (!subjectFromRequest(request)) return json({ error: "invalid_subject_context" }, 400);
       // Do not accept or queue biometric media until a trusted inference adapter
