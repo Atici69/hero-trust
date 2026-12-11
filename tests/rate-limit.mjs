@@ -23,6 +23,12 @@ const otherSubject=await consumeRateLimit(db,{tenantId:"tenant-a",subjectId:"dri
 assert.equal(otherSubject.count,1);
 const otherTenant=await consumeRateLimit(db,{tenantId:"tenant-b",subjectId:"driver-42",bucket:"challenge_subject",limit:10,now,hmacKey:"a".repeat(64),cryptoApi:webcrypto});
 assert.equal(otherTenant.count,1);
+const tenantOne=await consumeRateLimit(db,{tenantId:"tenant-a",subjectId:"tenant-wide-counter",bucket:"challenge_tenant",limit:2,now,hmacKey:"a".repeat(64),cryptoApi:webcrypto});
+const tenantTwo=await consumeRateLimit(db,{tenantId:"tenant-a",subjectId:"tenant-wide-counter",bucket:"challenge_tenant",limit:2,now,hmacKey:"a".repeat(64),cryptoApi:webcrypto});
+const tenantBlocked=await consumeRateLimit(db,{tenantId:"tenant-a",subjectId:"tenant-wide-counter",bucket:"challenge_tenant",limit:2,now,hmacKey:"a".repeat(64),cryptoApi:webcrypto});
+assert.equal(tenantOne.allowed,true);
+assert.equal(tenantTwo.allowed,true);
+assert.equal(tenantBlocked.allowed,false);
 const stored=raw.prepare("SELECT subject_hash FROM hero_trust_rate_limits LIMIT 1").get();
 assert.match(stored.subject_hash,/^[a-f0-9]{64}$/);
 assert.equal(stored.subject_hash.includes("driver-42"),false);
