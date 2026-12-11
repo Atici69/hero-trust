@@ -16,7 +16,7 @@ This repository owns the verification service, API contract, tenant isolation, i
 
 1. Capture clients obtain a short-lived, one-use challenge from the server.
 2. A trusted inference service performs liveness and face comparison outside untrusted client code.
-3. The inference service signs the exact JSON payload with Ed25519. The Worker verifies the signature using a pinned public key and binds issuer, audience, subject and challenge ID to authenticated server-side state.
+3. The inference service signs the exact JSON payload with Ed25519. The HERO TRUST server verifies the signature using a pinned public key and binds issuer, audience, subject and challenge ID to authenticated server-side state.
 4. The policy engine accepts only evidence objects created by the verifier in-process. Client-supplied scores, `passed` flags and `signatureVerified` booleans are never sufficient.
 5. Invalid, expired, replayed or mismatched evidence fails closed to pending review. Challenge consumption and replay protection must be persisted atomically in D1 before production use.
 
