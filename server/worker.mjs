@@ -221,5 +221,10 @@ export default {
       return json({ error: "inference_not_configured", status: "unavailable" }, 503);
     }
     return json({ error: "not_found" }, 404);
+  },
+  async scheduled(controller, env) {
+    const now = Date.now();
+    await env.DB.prepare("DELETE FROM hero_trust_rate_limits WHERE expires_at <= ?")
+      .bind(now).run();
   }
 };
