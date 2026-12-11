@@ -132,6 +132,7 @@ Update this document as each item is implemented and verified. Mark an item comp
 - Added `recordVerificationAtomically` to the D1 store. It requires an in-process verifier-created evidence object, verifies tenant/subject/purpose/challenge binding and evidence expiry, derives the decision server-side, then batches challenge consumption, verification insertion and audit insertion.
 - Added `tests/atomic-verification.mjs`: successful approval path, replay rejection, audit-trigger failure rollback, and manual-review outcome.
 - Added the new test and migration-chain assertion to the CI scripts.
+- Exact retries of the same committed verification return the original result only when the decision and audit metadata match; a conflicting payload cannot reuse the same idempotency identity.
 - The public verification endpoint remains fail-closed. This store primitive is not proof of production readiness; concurrent D1 integration tests, trusted inference, private media, privacy/legal approvals and independent review remain outstanding.
 
 - GitHub Actions run #152 passed syntax checks and the full test suite for the initial atomic verification primitive. The follow-up challenge/evidence time-window hardening is being validated in the next CI run.
