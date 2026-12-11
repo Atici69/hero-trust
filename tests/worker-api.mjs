@@ -96,6 +96,8 @@ response = await worker.fetch(request("/v1/challenges", {
   method: "POST", token: issued.token, subject: "driver:1", body: { purpose: "driver_onboarding" }
 }), env);
 assert.equal(response.status, 201);
+assert.equal(response.headers.get("cache-control"), "no-store");
+assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
 const challenge = await response.json();
 assert.equal(typeof challenge.challenge_id, "string");
 assert.equal(challenge.actions.length, 2);
@@ -292,6 +294,23 @@ env.CHALLENGE_RETENTION_MS = "0";
 await assert.rejects(worker.scheduled({ scheduledTime: Date.now() }, env));
 env.CHALLENGE_RETENTION_MS = approvedRetention;
 
+
+// Database outages return generic, non-cacheable errors without leaking SQL details.
+const unavailableEnv = {
+  DB: { prepare() { throw new Error("sensitive_database_connection_string"); } }
+};
+for (const [path, options] of [
+  ["/v1/challenges", { method: "POST", token: issued.token, subject: "driver:db-outage", body: { purpose: "driver_onboarding" } }],
+  ["/v1/verifications/verification-owned", { token: issued.token, subject: "driver:1" }],
+  ["/v1/verifications", { method: "POST", token: issued.token, subject: "driver:1", body: { challenge_id: "not-accepted" } }]
+]) {
+  response = await worker.fetch(request(path, options), unavailableEnv);
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const payload = await response.json();
+  assert.equal(payload.error, "service_unavailable");
+  assert.equal(JSON.stringify(payload).includes("sensitive_database_connection_string"), false);
+}
 
 // Suspending a tenant immediately disables its previously issued key.
 raw.prepare("UPDATE hero_trust_tenants SET status = 'suspended' WHERE tenant_id = ?").run("tenant-test");
