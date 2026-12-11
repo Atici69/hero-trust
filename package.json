@@ -1,0 +1,14 @@
+{
+  "name": "@herotrust/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Independent identity verification service foundation",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "test": "node tests/hero-trust-unit.mjs && node --disable-warning=ExperimentalWarning tests/hero-trust-store.mjs",
+    "check": "node --check server/hero-trust.mjs && node --check server/hero-trust-store.mjs"
+  }
+}
