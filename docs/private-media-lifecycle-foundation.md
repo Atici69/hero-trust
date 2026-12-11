@@ -34,7 +34,7 @@ The state machine is intentionally not wired to HTTP routes.
 3. Implement a least-privilege storage adapter and short-lived, single-object,
    single-method upload authorization.
 4. Verify content signatures, byte limits and isolated decoding before processing.
-5. Implement idempotent deletion, retry/sweeper and metadata-only deletion evidence.
+5. Connect the tested deletion coordinator to a durable queue/sweeper, implement\n   provider-side idempotent deletion and metadata-only deletion evidence.
 6. Test cross-tenant isolation, expiry, replay, overwrite prevention, public access denial,
    failed deletion and provider versioning/replica behavior using synthetic fixtures.
 7. Complete security and privacy review before considering any real biometric data.
