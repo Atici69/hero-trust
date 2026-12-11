@@ -13,8 +13,8 @@ This roadmap is the execution order for completing HERO TRUST as an independent 
 
 ## Phase 0 — Repository and API hardening <complete>
 
-1. Reconcile architecture, API, OpenAPI and deployment documentation with the actual Worker routes.
-2. Review every public and operator route for authentication, authorization, input bounds, error leakage, cache behavior and tenant/subject isolation.
+1. [x] Reconcile architecture, API, OpenAPI and deployment documentation with the actual Worker routes.
+2. [x] Review every public and operator route for authentication, authorization, input bounds, error leakage, cache behavior and tenant/subject isolation.
 3. [x] Verify challenge creation and audit-event consistency with a transactional D1 batch and injected audit-write failure.
 4. [x] Add stable, bounded cursor pagination for operator tenant, key and audit listings.
 5. [x] Extend route contract tests to malformed JSON, oversized streaming bodies, unsupported methods, content types and unexpected fields.
@@ -28,7 +28,7 @@ Exit gate: met for the current code/API-hardening scope. All route, store, migra
 2. [x] Define tenant/subject data classification and prohibit raw subject, credential, challenge and request-body values in application logs; keep structured operational events metadata-only.
 3. Specify retention periods, deletion triggers, backup expiry, incident response and access review owners with qualified privacy/legal input; track decisions in `docs/data-retention-register.md`.
 4. Keep raw media ingestion disabled until the required lawful basis, notice and retention decisions are approved.
-5. Define human review, appeal/correction and uncertain-result behavior.
+5. [x] Draft human review, appeal/correction and uncertain-result guardrails in `docs/manual-review-policy.md`; implementation and owner approval remain pending.
 
 Exit gate: threat model reviewed; privacy requirements and retention decisions approved by the responsible organization and qualified counsel. This is not a substitute for legal advice.
 
@@ -107,6 +107,7 @@ Exit gate: all critical/high findings resolved, qualified legal/privacy approval
 - Operator tenant, API-key and audit listings use stable cursor pagination with bounded page sizes.
 - A threat-model/privacy-engineering baseline is drafted in `docs/threat-model.md`, with a pending-decision retention register in `docs/data-retention-register.md`; neither is a legal or independent security approval.
 - A provider-neutral private-media pipeline design is documented in `docs/private-media-pipeline-design.md`; no upload or storage implementation is enabled.
+- Manual-review, appeal and uncertain-outcome guardrails are drafted in `docs/manual-review-policy.md`; no review queue or automatic approval is enabled.
 - Expired orphaned challenge cleanup is implemented behind the optional `CHALLENGE_RETENTION_MS` setting; the setting remains unset until an approved retention period exists.
 - `POST /v1/verifications` intentionally returns `503 inference_not_configured`.
 - Private-media pipeline architecture and release tests are specified, but provider selection, storage, upload signing and processing remain unimplemented.
