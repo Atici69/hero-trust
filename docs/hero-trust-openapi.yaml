@@ -95,8 +95,12 @@ paths:
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: cursor
+          in: query
+          description: Opaque continuation cursor returned as next_cursor; omit on the first page.
+          schema: { type: string, maxLength: 512 }
       responses:
-        "200": { description: Tenant metadata }
+        "200": { description: Tenant metadata page and nullable next_cursor }\n        "400": { description: Invalid limit or cursor }
         "401": { description: Missing or invalid Cloudflare Access JWT }
         "403": { description: Operator lacks tenant:read permission }
     post:
@@ -157,8 +161,12 @@ paths:
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: cursor
+          in: query
+          description: Opaque continuation cursor returned as next_cursor; omit on the first page.
+          schema: { type: string, maxLength: 512 }
       responses:
-        "200": { description: Key IDs, scopes, creation/expiry and revocation metadata; no hashes or plaintext }
+        "200": { description: Key metadata page and nullable next_cursor; no hashes or plaintext }\n        "400": { description: Invalid limit or cursor }
         "401": { description: Missing or invalid Cloudflare Access JWT }
         "403": { description: Operator lacks tenant:read permission }
     post:
@@ -260,8 +268,12 @@ paths:
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: cursor
+          in: query
+          description: Opaque continuation cursor returned as next_cursor; omit on the first page.
+          schema: { type: string, maxLength: 512 }
       responses:
-        "200": { description: Metadata-only operator audit events }
+        "200": { description: Metadata-only audit page and nullable next_cursor }\n        "400": { description: Invalid limit or cursor }
         "401": { description: Missing or invalid Cloudflare Access JWT }
         "403": { description: Operator lacks audit:read permission }
 components:
