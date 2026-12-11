@@ -194,3 +194,32 @@ export async function rotateTenantKey(db, env, claims, {
   return Object.freeze({ oldKeyId: oldKey, keyId: record.keyId, tenantId: tenant,
     token: issued.token, scopes: [...record.scopes], expiresAt: record.expiresAt });
 }
+
+
+export async function listTenantKeys(db, env, claims, {
+  tenantId, limit = 50
+} = {}) {
+  requirePermission(claims, "tenant:read", env);
+  const tenant = code(tenantId, "tenantId"), size = pageSize(limit);
+  const result = await db.prepare(`SELECT key_id, scopes_json, created_at, expires_at, revoked_at
+    FROM hero_trust_tenant_api_keys WHERE tenant_id = ?
+    ORDER BY created_at DESC, key_id ASC LIMIT ?`).bind(tenant, size).all();
+  return (result?.results ?? []).map(row => {
+    let scopes;
+    try {
+      scopes = JSON.parse(row.scopes_json);
+      if (!Array.isArray(scopes) || scopes.length > 20 ||
+          scopes.some(scope => typeof scope !== "string" || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,63}$/.test(scope))) {
+        throw new Error("invalid_scopes");
+      }
+    } catch {
+      throw new Error("Stored API key metadata is invalid");
+    }
+    return Object.freeze({
+      keyId: row.key_id, tenantId: tenant, scopes,
+      createdAt: Number(row.created_at),
+      expiresAt: row.expires_at === null ? null : Number(row.expires_at),
+      revokedAt: row.revoked_at === null ? null : Number(row.revoked_at)
+    });
+  });
+}
