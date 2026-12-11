@@ -35,6 +35,7 @@ The persistence and Worker API tests use Node's built-in `node:sqlite` with an i
 - [Master delivery roadmap](docs/delivery-roadmap.md)
 - [Threat model and privacy engineering baseline](docs/threat-model.md)
 - [Private media pipeline design — proposal only](docs/private-media-pipeline-design.md)
+- [Manual review and appeal policy — proposal only](docs/manual-review-policy.md)
 - [Data retention and deletion decision register](docs/data-retention-register.md)
 - [API deployment checklist](docs/api-deployment.md)
 - [Operator access security and route contract](docs/operator-access-security.md)
