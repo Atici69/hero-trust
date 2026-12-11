@@ -70,7 +70,11 @@ try {
   assert.equal(response.status,201);
   response=await worker.fetch(request("/operator/v1/tenants"),env);
   assert.equal(response.status,200);
-  assert.equal((await response.json()).tenants.length,1);
+  const tenantPage=await response.json();
+  assert.equal(tenantPage.tenants.length,1);
+  assert.equal(tenantPage.next_cursor,null);
+  response=await worker.fetch(request("/operator/v1/tenants?cursor=bad-cursor"),env);
+  assert.equal(response.status,400);
 
   response=await worker.fetch(request("/operator/v1/tenants",{method:"POST",access:readerToken,body:{tenant_id:"denied-tenant",name:"Denied"}}),env);
   assert.equal(response.status,403);
@@ -90,8 +94,10 @@ try {
   assert.equal(stored.key_hash===key.token,false);
   response=await worker.fetch(request("/operator/v1/tenants/tenant-route/keys",{access:readerToken}),env);
   assert.equal(response.status,200);
-  const listedKeys=(await response.json()).keys;
+  const keyPage=await response.json();
+  const listedKeys=keyPage.keys;
   assert.equal(listedKeys.length,1);
+  assert.equal(keyPage.next_cursor,null);
   assert.equal(listedKeys[0].keyId,"route-key");
   assert.equal("keyHash" in listedKeys[0],false);
   assert.equal("token" in listedKeys[0],false);
@@ -122,8 +128,18 @@ try {
 
   response=await worker.fetch(request("/operator/v1/audit"),env);
   assert.equal(response.status,200);
-  const audit=(await response.json()).events;
+  const auditPage=await response.json();
+  const audit=auditPage.events;
   assert.equal(audit.length,6);
+  assert.equal(auditPage.next_cursor,null);
+  response=await worker.fetch(request("/operator/v1/audit?limit=2"),env);
+  const firstAuditPage=await response.json();
+  assert.equal(firstAuditPage.events.length,2);
+  assert.ok(firstAuditPage.next_cursor);
+  response=await worker.fetch(request("/operator/v1/audit?limit=2&cursor="+encodeURIComponent(firstAuditPage.next_cursor)),env);
+  const secondAuditPage=await response.json();
+  assert.equal(secondAuditPage.events.length,2);
+  assert.equal(secondAuditPage.events.some(a=>firstAuditPage.events.some(b=>a.eventId===b.eventId)),false);
   assert.ok(audit.every(item=>item.actor==="operator-admin"));
   assert.equal("key_hash" in audit[0],false);
   assert.ok(audit.some(item=>item.resourceId==="route-key"));
