@@ -7,7 +7,7 @@ import { createTenant } from "../server/tenant-store.mjs";
 import { createTenantApiKey, insertTenantApiKey } from "../server/tenant-auth.mjs";
 
 const raw = new DatabaseSync(":memory:");
-for (const migration of ["0001_hero_trust.sql", "0002_tenant_api_keys.sql", "0003_tenants.sql"]) {
+for (const migration of ["0001_hero_trust.sql", "0002_tenant_api_keys.sql", "0003_tenants.sql", "0006_rate_limits.sql"]) {
   raw.exec(readFileSync(new URL("../migrations/" + migration, import.meta.url), "utf8"));
 }
 const db = {
@@ -148,6 +148,22 @@ response = await worker.fetch(request("/v1/challenges", {
   body: { purpose: "driver_onboarding" }
 }), env);
 assert.equal(response.status, 401);
+
+
+// A trusted subject is limited to ten challenge issuances per minute.
+for (let i = 0; i < 10; i++) {
+  response = await worker.fetch(request("/v1/challenges", {
+    method: "POST", token: issued.token, subject: "driver:rate-limit",
+    body: { purpose: "driver_onboarding" }
+  }), env);
+  assert.equal(response.status, 201);
+}
+response = await worker.fetch(request("/v1/challenges", {
+  method: "POST", token: issued.token, subject: "driver:rate-limit",
+  body: { purpose: "driver_onboarding" }
+}), env);
+assert.equal(response.status, 429);
+assert.equal((await response.json()).error, "rate_limited");
 
 raw.close();
 console.log("HERO TRUST Worker API tests passed");
