@@ -99,3 +99,11 @@ Then verify in a non-production Cloudflare Access application and disposable D1 
 - Cron cleanup removes expired rate-limit rows; challenge cleanup remains disabled until an approved `CHALLENGE_RETENTION_MS` is configured.
 
 Only after those checks should the production hostname and production D1 be configured. No deployment is performed by this template.
+
+
+## Optional private R2 bucket (not provisioned)
+- No R2 bucket is currently configured. Do not create or bind one until purpose, lawful basis, notice, retention/deletion, processor and region decisions are approved.
+- When approved, create a private bucket in the intended account/region. Keep public access and public custom domains disabled.
+- Add the commented `PRIVATE_MEDIA_BUCKET` binding from `wrangler.toml.example` only after the bucket exists.
+- The scheduled deletion sweeper runs only when this binding exists. Without it, the D1 queue is not processed and no record is marked deleted.
+- There is still no upload endpoint or signed upload capability. The binding alone does not enable media collection.
