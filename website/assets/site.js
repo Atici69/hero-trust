@@ -7,11 +7,13 @@ if(slides.length){
  const prev=document.querySelector("[data-slide-prev]");
  const next=document.querySelector("[data-slide-next]");
  const slider=document.querySelector(".home-slider");
+ const track=document.querySelector(".slider-track");
  let current=0;
  let timer=null;
  const show=(index)=>{
   current=(index+slides.length)%slides.length;
   slides.forEach((slide,i)=>{const active=i===current;slide.classList.toggle("is-active",active);slide.setAttribute("aria-hidden",String(!active));});
+  if(track)track.style.transform="translateX(-"+(current*100)+"%)";
   dots.forEach((dot,i)=>{const active=i===current;dot.classList.toggle("is-active",active);if(active)dot.setAttribute("aria-current","true");else dot.removeAttribute("aria-current");});
   if(status)status.textContent=String(current+1).padStart(2,"0")+" / "+String(slides.length).padStart(2,"0");
  };
