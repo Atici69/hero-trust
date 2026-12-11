@@ -17,7 +17,7 @@ This roadmap is the execution order for completing HERO TRUST as an independent 
 2. Review every public and operator route for authentication, authorization, input bounds, error leakage, cache behavior and tenant/subject isolation.
 3. [x] Verify challenge creation and audit-event consistency with a transactional D1 batch and injected audit-write failure.
 4. [x] Add stable, bounded cursor pagination for operator tenant, key and audit listings.
-5. [ ] Extend route contract tests to malformed JSON, oversized streaming bodies, unsupported methods, content types and unexpected fields.
+5. [x] Extend route contract tests to malformed JSON, oversized streaming bodies, unsupported methods, content types and unexpected fields.
 6. [x] Run full CI and inspect the final check-run conclusion.
 
 Exit gate: met for the current code/API-hardening scope. All route, store, migration and security regression tests pass; documentation and OpenAPI match the implementation. This does not authorize production deployment or biometric processing.
@@ -25,7 +25,7 @@ Exit gate: met for the current code/API-hardening scope. All route, store, migra
 ## Phase 1 — Threat model and privacy engineering
 
 1. [x] Draft assets, trust boundaries, abuse cases and mitigations in `docs/threat-model.md`; independent review remains open.
-2. [ ] Define tenant/subject data classification and minimize identifiers in logs.
+2. [x] Define tenant/subject data classification and prohibit raw subject, credential, challenge and request-body values in application logs; keep structured operational events metadata-only.
 3. Specify retention periods, deletion triggers, backup expiry, incident response and access review owners with qualified privacy/legal input; track decisions in `docs/data-retention-register.md`.
 4. Keep raw media ingestion disabled until the required lawful basis, notice and retention decisions are approved.
 5. Define human review, appeal/correction and uncertain-result behavior.
@@ -114,6 +114,8 @@ Exit gate: all critical/high findings resolved, qualified legal/privacy approval
 
 - Transactional challenge plus audit write, including rollback injection test: complete.
 - Strict JSON media-type enforcement and regression tests: complete.
+- Route contract tests cover malformed JSON, oversized streaming bodies, unsupported methods, content types and unexpected fields: complete.
+- Tenant/subject classification and metadata-only logging rules documented; current Worker does not emit request/body/credential logs: complete.
 - Cursor pagination for tenant, key and audit metadata lists, including continuation and invalid-cursor tests: complete.
 - Opt-in expired-challenge cleanup, invalid-policy rejection and verification-linked retention tests: complete.
 - GitHub Actions run `48858526931` passed syntax checks and the complete test suite for commit `906624d4246cde7e970243f5438ed5ddf2044eda`.
