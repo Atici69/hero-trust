@@ -9,8 +9,7 @@ const base = {
   subject: "subject_opaque_1",
   challengeId: "challenge_123456789",
   purpose: "driver_onboarding",
-  mediaHandle: "mh_opaque_123",
-  cryptoApi: { randomUUID: () => "unused" }
+  mediaHandle: "mh_opaque_123"
 };
 const envelope = {
   keyId: "inference-key-a",
@@ -65,6 +64,17 @@ function response(body = envelope, init = {}) {
     })
   });
   assert.equal(result.reason, "inference_timeout");
+}
+
+{
+  const result = await requestInferenceEvidence({
+    ...base,
+    timeoutMs: 250,
+    fetchImpl: async () => new Response(new ReadableStream({
+      pull() { return new Promise(() => {}); }
+    }), { headers: { "content-type": "application/json" } })
+  });
+  assert.equal(result.reason, "inference_response_invalid", "a stalled body must time out and fail closed");
 }
 
 for (const [label, fetchImpl] of [
