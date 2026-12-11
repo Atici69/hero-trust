@@ -142,14 +142,14 @@ async function createChallenge(request, env) {
   try {
     const subjectLimit = await consumeRateLimit(env.DB, {
       tenantId: auth.tenantId, subjectId: subject, bucket: "challenge_subject",
-      limit: 10, windowMs: 60_000, now
+      limit: 10, windowMs: 60_000, now, hmacKey: env.RATE_LIMIT_HMAC_KEY
     });
     if (!subjectLimit.allowed) {
       return json({ error: "rate_limited", retry_after_seconds: Math.max(1, Math.ceil((subjectLimit.resetAt - now) / 1000)) }, 429);
     }
     const tenantLimit = await consumeRateLimit(env.DB, {
       tenantId: auth.tenantId, subjectId: "tenant-wide-counter", bucket: "challenge_tenant",
-      limit: 120, windowMs: 60_000, now
+      limit: 120, windowMs: 60_000, now, hmacKey: env.RATE_LIMIT_HMAC_KEY
     });
     if (!tenantLimit.allowed) {
       return json({ error: "rate_limited", retry_after_seconds: Math.max(1, Math.ceil((tenantLimit.resetAt - now) / 1000)) }, 429);
