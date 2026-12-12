@@ -460,11 +460,11 @@ export default {
     if (request.method === "POST" && url.pathname === "/v1/media-bundles") {
       return createMediaBundle(request, env);
     }
-    const bundleUploadMatch = /^\\/v1\\/media-bundles\\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\\/media-sessions$/.exec(url.pathname);
+    const bundleUploadMatch = /^\/v1\/media-bundles\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/media-sessions$/.exec(url.pathname);
     if (request.method === "POST" && bundleUploadMatch) {
       return createBundleMediaUploadSession(request, env, bundleUploadMatch[1]);
     }
-    const bundleCompleteMatch = /^\\/v1\\/media-bundles\\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\\/complete$/.exec(url.pathname);
+    const bundleCompleteMatch = /^\/v1\/media-bundles\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/complete$/.exec(url.pathname);
     if (request.method === "POST" && bundleCompleteMatch) {
       return completeMediaBundle(request, env, bundleCompleteMatch[1]);
     }
