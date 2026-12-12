@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import worker from "../server/worker.mjs";
 import { createTenant } from "../server/tenant-store.mjs";
 import { createTenantApiKey, insertTenantApiKey } from "../server/tenant-auth.mjs";
+import { createPrivateInferenceHandle } from "../server/private-inference-media.mjs";
 
 const raw = new DatabaseSync(":memory:");
 for (const migration of ["0001_hero_trust.sql", "0002_tenant_api_keys.sql", "0003_tenants.sql", "0006_rate_limits.sql", "0008_challenge_audit_atomicity.sql", "0010_private_media_sessions.sql", "0011_private_media_upload_context.sql", "0012_private_media_bundles.sql", "0013_persist_challenge_actions.sql","0014_private_media_inference_handles.sql"]) {
@@ -50,7 +51,8 @@ const issued = await createTenantApiKey({
 await insertTenantApiKey(db, issued.record);
 const storedObjects = new Map();
 const privateBucket = {
-  async put(key, value, options) { storedObjects.set(key, { value, options }); },
+  async put(key, value, options) { storedObjects.set(key, { value: Uint8Array.from(value), options }); },
+  async get(key) { const item = storedObjects.get(key); if (!item) return null; return { size: item.value.byteLength, arrayBuffer: async () => item.value.buffer.slice(item.value.byteOffset, item.value.byteOffset + item.value.byteLength), customMetadata: item.options.customMetadata, httpMetadata: item.options.httpMetadata }; },
   async delete(key) { storedObjects.delete(key); }
 };
 const env = { DB: db, RATE_LIMIT_HMAC_KEY: "a".repeat(64) };
@@ -201,6 +203,25 @@ assert.equal(response.status, 200);
 assert.deepEqual(await response.json(), {
   media_bundle_id: bundle.media_bundle_id, state: "ready"
 });
+env.INFERENCE_MEDIA_TOKEN = "m".repeat(48);
+const inferenceHandle = await createPrivateInferenceHandle(db, {
+  tenantId: "tenant-test", subjectId: "driver:1",
+  challengeId: challenge.challenge_id, purpose: "driver_onboarding",
+  bundleId: bundle.media_bundle_id, now: Date.now(), cryptoApi: webcrypto
+});
+let internalResponse = await worker.fetch(request("/internal/v1/media/consume", {
+  method: "POST", body: { mediaHandle: inferenceHandle.mediaHandle }
+}), { ...env, PRIVATE_MEDIA_BUCKET: privateBucket });
+assert.equal(internalResponse.status, 200);
+assert.equal(internalResponse.headers.get("content-type"), "application/octet-stream");
+const transferred = new Uint8Array(await internalResponse.arrayBuffer());
+assert.ok(transferred.byteLength > 0);
+internalResponse = await worker.fetch(request("/internal/v1/media/delete", {
+  method: "POST", body: { mediaHandle: inferenceHandle.mediaHandle }
+}), { ...env, PRIVATE_MEDIA_BUCKET: privateBucket });
+assert.equal(internalResponse.status, 200);
+assert.deepEqual(await internalResponse.json(), { deleted: true });
+assert.equal(storedObjects.size, 1); // The unrelated standalone session is untouched.
 delete env.PRIVATE_MEDIA_BUCKET;
 const challengeAudit = raw.prepare(`SELECT c.audit_event_id, a.event_id
   FROM hero_trust_challenges c JOIN hero_trust_audit a ON a.event_id = c.audit_event_id
