@@ -37,6 +37,7 @@ assert.equal(indexes.has("idx_ht_private_media_context"),true);
 assert.equal(indexes.has("idx_ht_media_bundle_reference"),true);
 assert.equal(indexes.has("idx_ht_media_bundle_frame"),true);
 assert.equal(indexes.has("idx_ht_media_bundle_state"),true);
+assert.equal(indexes.has("idx_ht_private_media_bundle_challenge"),true);
 const mediaColumns=new Set(db.prepare("PRAGMA table_info(hero_trust_private_media_sessions)").all().map(row=>row.name));
 for (const column of ["subject_id","challenge_hash","purpose","capability_hash","content_type","byte_size","uploaded_at","consumed_at","bundle_id","media_role","frame_index"]) assert.equal(mediaColumns.has(column),true);
 db.close();
