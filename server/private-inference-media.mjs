@@ -168,7 +168,8 @@ export async function deletePrivateInferenceHandle(db, bucket, {
     WHERE bundle_id=? AND tenant_id=? AND subject_id=?`)
     .bind(row.bundle_id,row.tenant_id,row.subject_id).all();
   const items = sessions?.results || [];
-  if (items.length < 9 || items.length > 41) return false;
+  if (items.length < 9 || items.length > 41 ||
+      items.some(item => !["processing", "deletion_pending", "deleted"].includes(item.state))) return false;
   for (const item of items) {
     try { await bucket.delete(item.object_key); } catch { return false; }
   }
