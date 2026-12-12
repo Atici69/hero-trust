@@ -185,8 +185,8 @@ async function createBundleMediaUploadSession(request, env, bundleId) {
   const subject = subjectFromRequest(request);
   if (!subject) return json({ error: "invalid_subject_context" }, 400);
   const body = await readJson(request, 2048);
-  if (!exactKeys(body, ["challenge_id", "media_role", "frame_index"]) ||
-      !validCode(body.challenge_id, 256) ||
+  if (!exactKeys(body, ["challenge_id", "purpose", "media_role", "frame_index"]) ||
+      !validCode(body.challenge_id, 256) || !PURPOSES.has(body.purpose) ||
       !["reference", "frame"].includes(body.media_role) ||
       (body.media_role === "reference" && body.frame_index !== undefined) ||
       (body.media_role === "frame" &&
@@ -196,7 +196,7 @@ async function createBundleMediaUploadSession(request, env, bundleId) {
   try {
     const upload = await createPrivateMediaBundleUpload(env.DB, {
       tenantId: auth.tenantId, subjectId: subject, challengeId: body.challenge_id,
-      purpose: undefined, bundleId, mediaRole: body.media_role,
+      purpose: body.purpose, bundleId, mediaRole: body.media_role,
       frameIndex: body.media_role === "frame" ? body.frame_index : null
     });
     return json({
