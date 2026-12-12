@@ -1,0 +1,12 @@
+name = "hero-trust-test"
+main = "server/worker.mjs"
+compatibility_date = "2026-12-11"
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hero-trust-test"
+database_id = "aab00680-7d32-42cb-b1ae-1c387703ee45"
+migrations_dir = "migrations"
