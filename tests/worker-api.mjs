@@ -7,7 +7,7 @@ import { createTenant } from "../server/tenant-store.mjs";
 import { createTenantApiKey, insertTenantApiKey } from "../server/tenant-auth.mjs";
 
 const raw = new DatabaseSync(":memory:");
-for (const migration of ["0001_hero_trust.sql", "0002_tenant_api_keys.sql", "0003_tenants.sql", "0006_rate_limits.sql", "0008_challenge_audit_atomicity.sql", "0010_private_media_sessions.sql", "0011_private_media_upload_context.sql"]) {
+for (const migration of ["0001_hero_trust.sql", "0002_tenant_api_keys.sql", "0003_tenants.sql", "0006_rate_limits.sql", "0008_challenge_audit_atomicity.sql", "0010_private_media_sessions.sql", "0011_private_media_upload_context.sql", "0012_private_media_bundles.sql"]) {
   raw.exec(readFileSync(new URL("../migrations/" + migration, import.meta.url), "utf8"));
 }
 const db = {
@@ -146,6 +146,61 @@ response = await worker.fetch(new Request("https://api.herotrust.test/v1/media-s
   body: jpegBytes
 }), env);
 assert.equal(response.status, 409);
+
+// A capture bundle is complete only with one reference and eight uploaded frames.
+const bundleResponse = await worker.fetch(request("/v1/media-bundles", {
+  method: "POST", token: issued.token, subject: "driver:1",
+  body: { challenge_id: challenge.challenge_id, purpose: "driver_onboarding" }
+}), env);
+assert.equal(bundleResponse.status, 201);
+const bundle = await bundleResponse.json();
+assert.equal(typeof bundle.media_bundle_id, "string");
+assert.deepEqual(bundle.capture_contract, { reference_images: 1, frames_min: 8, frames_max: 40 });
+const bundleSessions = [];
+for (const role of ["reference", ...Array(8).fill("frame")]) {
+  const index = bundleSessions.length - 1;
+  const body = {
+    challenge_id: challenge.challenge_id, purpose: "driver_onboarding",
+    media_role: role,
+    ...(role === "frame" ? { frame_index: index } : {})
+  };
+  const created = await worker.fetch(request(
+    "/v1/media-bundles/" + bundle.media_bundle_id + "/media-sessions", {
+      method: "POST", token: issued.token, subject: "driver:1", body
+    }
+  ), env);
+  assert.equal(created.status, 201);
+  bundleSessions.push(await created.json());
+}
+response = await worker.fetch(request(
+  "/v1/media-bundles/" + bundle.media_bundle_id + "/complete", {
+    method: "POST", token: issued.token, subject: "driver:1", body: {}
+  }
+), env);
+assert.equal(response.status, 409); // None of the bundle objects has been uploaded yet.
+for (const session of bundleSessions) {
+  response = await worker.fetch(new Request("https://api.herotrust.test/v1/media-sessions/" +
+    session.media_session_id + "/content", {
+    method: "PUT",
+    headers: {
+      authorization: "Bearer " + issued.token,
+      "x-hero-trust-subject": "driver:1",
+      "x-hero-trust-upload-token": session.upload_token,
+      "content-type": "image/jpeg"
+    },
+    body: jpegBytes
+  }), env);
+  assert.equal(response.status, 201);
+}
+response = await worker.fetch(request(
+  "/v1/media-bundles/" + bundle.media_bundle_id + "/complete", {
+    method: "POST", token: issued.token, subject: "driver:1", body: {}
+  }
+), env);
+assert.equal(response.status, 200);
+assert.deepEqual(await response.json(), {
+  media_bundle_id: bundle.media_bundle_id, state: "ready"
+});
 delete env.PRIVATE_MEDIA_BUCKET;
 const challengeAudit = raw.prepare(`SELECT c.audit_event_id, a.event_id
   FROM hero_trust_challenges c JOIN hero_trust_audit a ON a.event_id = c.audit_event_id

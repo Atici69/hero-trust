@@ -28,3 +28,22 @@ The private processing service can now call the internal module functions in `se
 - `deleteConsumedPrivateMedia(db, bucket, context)` moves a claimed object into the deletion queue, calls R2 delete, and marks the row `deleted` only after the delete call resolves. A storage failure leaves the row pending for the existing scheduled sweeper.
 
 This is a private server-side module, not a public HTTP endpoint. It does not yet decode image dimensions, create a multi-frame capture bundle, call the Python service, or enable `POST /v1/verifications`. The public verification endpoint remains fail-closed.
+
+## Challenge-bound multi-frame capture bundles
+
+Migration `0012_private_media_bundles.sql` adds a bundle record and binds each child upload session to a role:
+
+- Exactly one `reference` image.
+- Between 8 and 40 `frame` images, with unique contiguous indices starting at zero.
+- Every child upload must reach `uploaded` before the bundle can move from `created` to `ready`.
+- The bundle, child sessions and challenge must share the same tenant, trusted subject, purpose and expiry boundary.
+- Session creation and upload are conditional on the bundle remaining `created`; completion is a conditional D1 update. Late uploads cannot silently enter a completed bundle.
+
+### Backend API
+
+- `POST /v1/media-bundles` with `{ "challenge_id": "...", "purpose": "driver_onboarding" }` creates a short-lived bundle.
+- `POST /v1/media-bundles/{bundle_id}/media-sessions` with `challenge_id`, `purpose`, `media_role` and (for frames) `frame_index` creates a one-use upload capability for one JPEG/PNG/WebP object.
+- Upload each object using the existing `PUT /v1/media-sessions/{media_session_id}/content` route.
+- `POST /v1/media-bundles/{bundle_id}/complete` with an empty JSON object freezes the bundle only when the full reference-plus-frame set is present and uploaded.
+
+This is capture storage, not liveness verification. The Python inference service is not yet connected to bundle consumption; the existing verification route remains fail-closed. Do not use real biometric media until the approved privacy, retention and deployment gates are satisfied.
