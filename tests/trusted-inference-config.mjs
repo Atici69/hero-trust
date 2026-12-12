@@ -14,6 +14,7 @@ const privateA = await webcrypto.subtle.exportKey("jwk", keyA.privateKey);
 async function signedEvidence(keyPair, { issuer = "trusted-inference", audience = "hero-trust", subject: claimSubject = subject } = {}) {
   const payload = {
     issuer, audience, subject: claimSubject, challengeId,
+    tenantId: "tenant-a", purpose: "driver_onboarding",
     issuedAt: now - 500, expiresAt: now + 30_000,
     liveness: { passed: true, modelVersion: "live-v2" },
     faceMatch: { passed: true, modelVersion: "face-v3" },
@@ -41,7 +42,7 @@ const keyEntry = (kid, publicKeyJwk, overrides = {}) => ({
   notBefore: now - 60_000, notAfter: now + 60_000,
   publicKeyJwk, ...overrides
 });
-const expected = { subject, challengeId };
+const expected = { subject, challengeId, tenantId: "tenant-a", purpose: "driver_onboarding" };
 
 const payloadA = await signedEvidence(keyA);
 const entryA = keyEntry("inference-key-a", publicA);
@@ -82,7 +83,9 @@ for (const [keyId, entries] of [
 for (const options of [
   { issuer: "untrusted-inference" },
   { audience: "other-service" },
-  { subject: "driver-someone-else" }
+  { subject: "driver-someone-else" },
+  { tenantId: "tenant-someone-else" },
+  { purpose: "passenger_identity" }
 ]) {
   const altered = await signedEvidence(keyA, options);
   const result = await verifyTrustedInferenceEvidence({
