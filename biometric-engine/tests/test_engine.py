@@ -31,3 +31,30 @@ def test_startup_is_blocked_until_independent_evaluation(tmp_path):
 def test_startup_is_blocked_when_model_artifacts_are_missing(tmp_path):
     with pytest.raises(EngineNotReady, match="required_model_artifact_missing"):
         NativeBiometricEngine(make_config(tmp_path, evaluation_approved=True))
+
+
+def test_image_decoder_rejects_fake_header_and_accepts_static_png():
+    import io
+    import numpy as np
+    from PIL import Image
+    from hero_trust_engine.engine import _image
+
+    with pytest.raises(ValueError, match="unsupported_image_format"):
+        _image(b"\\xff\\xd8\\xff" + b"not-a-real-jpeg")
+
+    output = io.BytesIO()
+    Image.fromarray(np.zeros((160, 160, 3), dtype=np.uint8), "RGB").save(output, format="PNG")
+    decoded = _image(output.getvalue())
+    assert decoded.shape == (160, 160, 3)
+
+
+def test_image_decoder_rejects_oversized_dimensions_before_opencv_decode():
+    import io
+    import numpy as np
+    from PIL import Image
+    from hero_trust_engine.engine import _image
+
+    output = io.BytesIO()
+    Image.fromarray(np.zeros((4097, 160, 3), dtype=np.uint8), "RGB").save(output, format="PNG")
+    with pytest.raises(ValueError, match="unsupported_image_dimensions"):
+        _image(output.getvalue())
