@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import re
+import time
 from dataclasses import dataclass
 from typing import Protocol, Sequence
 
@@ -72,8 +73,7 @@ def create_private_inference_app(*, engine: NativeBiometricEngine,
         declared = request.headers.get("content-length")
         if declared is not None:
             if not declared.isdigit() or int(declared) > 16_384:
-                return __import__("starlette.responses", fromlist=["JSONResponse"]).JSONResponse(
-                    {"detail": "request_rejected"}, status_code=413)
+                return JSONResponse({"detail": "request_rejected"}, status_code=413)
         return await call_next(request)
 
     @app.post("/internal/v1/inference-evidence")
