@@ -52,10 +52,11 @@ assert.equal(bundle.expiresAt<=challenge.expiresAt,true);
 
 const jpeg=Uint8Array.from([0xff,0xd8,0xff,0,0,0,0,0,0,0,0,0]);
 const objects=new Map();
+let failDelete=false;
 const bucket={
   async put(key,value,options){objects.set(key,{value:Uint8Array.from(value),options});},
   async get(key){const item=objects.get(key);if(!item)return null;return {size:item.value.byteLength,arrayBuffer:async()=>item.value.buffer.slice(item.value.byteOffset,item.value.byteOffset+item.value.byteLength),customMetadata:item.options.customMetadata,httpMetadata:item.options.httpMetadata};},
-  async delete(key){objects.delete(key);}
+  async delete(key){if(failDelete)throw new Error("simulated_r2_delete_failure");objects.delete(key);}
 };
 const uploads=[];
 const reference=await createPrivateMediaBundleUpload(db,{
@@ -110,8 +111,17 @@ assert.equal(header.media.length,9);
 await assert.rejects(consumePrivateInferenceHandle(db,bucket,{
   mediaHandle:inferenceHandle.mediaHandle,tenantId:"tenant-a",subjectId:"driver-a",challengeId:challenge.id,purpose:"driver_onboarding",now:now+45,cryptoApi:webcrypto
 }),/unavailable/);
+failDelete=true;
 assert.equal(await deletePrivateInferenceHandle(db,bucket,{
   mediaHandle:inferenceHandle.mediaHandle,tenantId:"tenant-a",subjectId:"driver-a",challengeId:challenge.id,purpose:"driver_onboarding",now:now+46,cryptoApi:webcrypto
+}),false);
+assert.equal(raw.prepare("SELECT state FROM hero_trust_private_media_bundles WHERE bundle_id=?")
+  .get(bundle.bundleId).state,"deletion_pending");
+assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM hero_trust_private_media_sessions WHERE bundle_id=? AND state='deletion_pending'")
+  .get(bundle.bundleId).n,9);
+failDelete=false;
+assert.equal(await deletePrivateInferenceHandle(db,bucket,{
+  mediaHandle:inferenceHandle.mediaHandle,tenantId:"tenant-a",subjectId:"driver-a",challengeId:challenge.id,purpose:"driver_onboarding",now:now+47,cryptoApi:webcrypto
 }),true);
 assert.equal(raw.prepare("SELECT state FROM hero_trust_private_media_bundles WHERE bundle_id=?")
   .get(bundle.bundleId).state,"deleted");
