@@ -1,7 +1,7 @@
 import { hashChallengeId } from "./hero-trust-store.mjs";
 
 const MAX_OBJECT_BYTES = 8 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 8 * 1024 * 1024 * 41;
+const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
 
 function code(value, label) {
   if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(value)) {
