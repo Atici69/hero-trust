@@ -12,13 +12,13 @@ npx wrangler d1 create hero-trust-prod
 
 Copy the returned database ID into `wrangler.toml`. Keep the D1 binding name exactly `DB`.
 
-Apply all nine migrations to a disposable non-production database first:
+Apply all ten migrations to a disposable non-production database first:
 
 ```sh
 npx wrangler d1 migrations apply hero-trust-prod --remote
 ```
 
-Verify that the migration history includes `0001` through `0009`, including `0009_atomic_verification_consumption.sql`. Run the D1-specific concurrency, replay and rollback checks against that disposable database before considering any production environment. Do not apply migrations to a production database until the database has been backed up and the target account has been verified.
+Verify that the migration history includes `0001` through `0010`, including `0009_atomic_verification_consumption.sql` and `0010_private_media_sessions.sql`. Run the D1-specific concurrency, replay and rollback checks against that disposable database before considering any production environment. Migration `0010` stores only opaque media-session lifecycle metadata and deletion retry scheduling; it does not create a bucket or enable media upload. Do not apply migrations to a production database until the database has been backed up and the target account has been verified.
 
 ## 2. Configure Cloudflare Access
 
@@ -99,3 +99,11 @@ Then verify in a non-production Cloudflare Access application and disposable D1 
 - Cron cleanup removes expired rate-limit rows; challenge cleanup remains disabled until an approved `CHALLENGE_RETENTION_MS` is configured.
 
 Only after those checks should the production hostname and production D1 be configured. No deployment is performed by this template.
+
+
+## Optional private R2 bucket (not provisioned)
+- No R2 bucket is currently configured. Do not create or bind one until purpose, lawful basis, notice, retention/deletion, processor and region decisions are approved.
+- When approved, create a private bucket in the intended account/region. Keep public access and public custom domains disabled.
+- Add the commented `PRIVATE_MEDIA_BUCKET` binding from `wrangler.toml.example` only after the bucket exists.
+- The scheduled deletion sweeper runs only when this binding exists. Without it, the D1 queue is not processed and no record is marked deleted.
+- There is still no upload endpoint or signed upload capability. The binding alone does not enable media collection.
