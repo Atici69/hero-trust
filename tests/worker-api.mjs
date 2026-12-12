@@ -49,13 +49,11 @@ const issued = await createTenantApiKey({
 });
 await insertTenantApiKey(db, issued.record);
 const storedObjects = new Map();
-const env = {
-  DB: db, RATE_LIMIT_HMAC_KEY: "a".repeat(64),
-  PRIVATE_MEDIA_BUCKET: {
-    async put(key, value, options) { storedObjects.set(key, { value, options }); },
-    async delete(key) { storedObjects.delete(key); }
-  }
+const privateBucket = {
+  async put(key, value, options) { storedObjects.set(key, { value, options }); },
+  async delete(key) { storedObjects.delete(key); }
 };
+const env = { DB: db, RATE_LIMIT_HMAC_KEY: "a".repeat(64) };
 const request = (path, { method = "GET", token, subject, body } = {}) => new Request("https://api.herotrust.test" + path, {
   method,
   headers: {
@@ -119,6 +117,7 @@ const mediaSession = await mediaSessionResponse.json();
 assert.equal(typeof mediaSession.media_session_id, "string");
 assert.equal(typeof mediaSession.upload_token, "string");
 assert.equal("object_key" in mediaSession, false);
+env.PRIVATE_MEDIA_BUCKET = privateBucket;
 const jpegBytes = Uint8Array.from([0xff,0xd8,0xff,0,0,0,0,0,0,0,0,0]);
 response = await worker.fetch(new Request("https://api.herotrust.test/v1/media-sessions/" +
   mediaSession.media_session_id + "/content", {
@@ -147,6 +146,7 @@ response = await worker.fetch(new Request("https://api.herotrust.test/v1/media-s
   body: jpegBytes
 }), env);
 assert.equal(response.status, 409);
+delete env.PRIVATE_MEDIA_BUCKET;
 const challengeAudit = raw.prepare(`SELECT c.audit_event_id, a.event_id
   FROM hero_trust_challenges c JOIN hero_trust_audit a ON a.event_id = c.audit_event_id
   WHERE c.tenant_id = ? AND c.subject_id = ? ORDER BY c.created_at DESC LIMIT 1`)
