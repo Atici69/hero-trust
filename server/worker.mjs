@@ -220,8 +220,12 @@ async function internalMediaConsume(request, env) {
         "x-content-type-options": "nosniff"
       }
     });
-  } catch {
-    return json({ error: "media_unavailable" }, 409);
+  } catch (error) {
+    const safeReasons = new Set([
+      "media_handle_unavailable", "challenge_unavailable", "media_bundle_invalid",
+      "media_bundle_already_consumed", "private_media_object_invalid", "media_bundle_too_large"
+    ]);
+    return json({ error: "media_unavailable", reason: safeReasons.has(error?.message) ? error.message : "internal" }, 409);
   }
 }
 
