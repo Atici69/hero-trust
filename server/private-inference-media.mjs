@@ -61,19 +61,20 @@ export async function createPrivateInferenceHandle(db, {
   const challengeHash = await hashChallengeId(challengeId, cryptoApi);
   if (!["driver_onboarding", "passenger_identity"].includes(purpose) ||
       !Number.isSafeInteger(now) || now <= 0) throw new TypeError("invalid_context");
-  const row = await db.prepare(`SELECT bundle_id FROM hero_trust_private_media_bundles
+  const row = await db.prepare(`SELECT bundle_id, expires_at FROM hero_trust_private_media_bundles
     WHERE bundle_id = ? AND tenant_id = ? AND subject_id = ? AND challenge_hash = ?
       AND purpose = ? AND state = 'ready' AND expires_at > ? LIMIT 1`)
     .bind(bundle, tenant, subject, challengeHash, purpose, now).first();
   if (!row) throw new Error("media_bundle_unavailable");
-  const challenge = await db.prepare(`SELECT actions_json FROM hero_trust_challenges
+  const challenge = await db.prepare(`SELECT actions_json, expires_at FROM hero_trust_challenges
     WHERE challenge_hash = ? AND tenant_id = ? AND subject_id = ? AND purpose = ?
       AND consumed_at IS NULL AND expires_at > ? LIMIT 1`)
     .bind(challengeHash, tenant, subject, purpose, now).first();
   if (!challenge || typeof challenge.actions_json !== "string") throw new Error("challenge_unavailable");
   const raw = token(cryptoApi);
   const handleHash = await digest(raw, cryptoApi);
-  const expiresAt = now + 60_000;
+  const expiresAt = Math.min(now + 60_000, Number(row.expires_at), Number(challenge.expires_at));
+  if (!Number.isSafeInteger(expiresAt) || expiresAt <= now) throw new Error("challenge_unavailable");
   await db.prepare(`INSERT INTO hero_trust_private_media_handles
     (handle_hash,bundle_id,tenant_id,subject_id,challenge_hash,purpose,state,created_at,expires_at,consumed_at)
     VALUES (?,?,?,?,?,?,'ready',?,?,NULL)`)
