@@ -1,0 +1,35 @@
+name: Native biometric engine checks
+
+on:
+  pull_request:
+    paths:
+      - "biometric-engine/**"
+      - ".github/workflows/native-biometric-engine.yml"
+  push:
+    branches: [main]
+    paths:
+      - "biometric-engine/**"
+      - ".github/workflows/native-biometric-engine.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  python-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: biometric-engine/pyproject.toml
+      - name: Install package and test dependencies
+        run: python -m pip install -e ".[test]"
+        working-directory: biometric-engine
+      - name: Compile Python sources
+        run: python -m compileall -q src tests
+        working-directory: biometric-engine
+      - name: Run safety-gate tests
+        run: python -m pytest -q
+        working-directory: biometric-engine
