@@ -39,6 +39,10 @@ const inserted = await insertChallenge(db, { challenge, tenantId: "tenant-a", su
 check("Challenge yalnızca hash olarak D1'e yazılır",
   raw.prepare("SELECT challenge_hash FROM hero_trust_challenges").get().challenge_hash === inserted.challengeHash &&
   inserted.challengeHash !== challenge.id);
+const storedActions = JSON.parse(raw.prepare("SELECT actions_json FROM hero_trust_challenges WHERE challenge_hash = ?")
+  .get(inserted.challengeHash).actions_json);
+check("Sunucunun ürettiği iki liveness talimatı sırası korunur",
+  JSON.stringify(storedActions) === JSON.stringify(challenge.actions));
 
 const [first, second] = await Promise.all([
   consumeChallenge(db, { challengeId: challenge.id, tenantId: "tenant-a", subjectId: "driver-1", now: now + 100, cryptoApi: webcrypto }),
