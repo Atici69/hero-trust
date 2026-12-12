@@ -18,20 +18,6 @@ jobs:
         with:
           node-version: 22
       - name: Syntax checks
-        run: |
-          node --check server/hero-trust.mjs
-          node --check server/hero-trust-store.mjs
-          node --check tests/hero-trust-unit.mjs
-          node --check tests/hero-trust-store.mjs
-          node --check server/tenant-auth.mjs
-          node --check server/tenant-store.mjs
-          node --check tests/tenant-auth.mjs
-          node --check tests/tenant-store.mjs
-      - name: Signed evidence and challenge policy
-        run: node tests/hero-trust-unit.mjs
-      - name: SQLite persistence, tenant isolation and replay tests
-        run: node --disable-warning=ExperimentalWarning tests/hero-trust-store.mjs
-      - name: Tenant registry lifecycle tests
-        run: node --disable-warning=ExperimentalWarning tests/tenant-store.mjs
-      - name: Tenant API-key lifecycle tests
-        run: node --disable-warning=ExperimentalWarning tests/tenant-auth.mjs
+        run: npm run check
+      - name: Full test suite
+        run: npm test

@@ -1,0 +1,327 @@
+/**
+ * HERO TRUST Cloudflare Worker API — phase 1.
+ *
+ * Tenant API keys are server-to-server credentials. The integrating backend
+ * MUST set X-Hero-Trust-Subject only after authenticating the end user itself.
+ * Never expose tenant keys or this subject assertion to browser/mobile clients.
+ */
+import { authenticateTenantRequest } from "./tenant-auth.mjs";
+import { createLivenessChallenge } from "./hero-trust.mjs";
+import { insertChallengeWithAudit } from "./hero-trust-store.mjs";
+import { verifyOperatorAccessRequest } from "./operator-auth.mjs";
+import { consumeRateLimit } from "./rate-limit.mjs";
+import {
+  provisionTenant, changeTenantStatus, issueTenantKey, revokeTenantKey, rotateTenantKey,
+  listTenants, listOperatorAuditEvents, listTenantKeys
+} from "./operator-services.mjs";
+
+const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+const PURPOSES = new Set(["driver_onboarding", "passenger_identity"]);
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
+}
+
+function validCode(value, max = 128) {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9:_-]*$/.test(value) && value.length <= max;
+}
+
+function subjectFromRequest(request) {
+  const subject = request.headers.get("x-hero-trust-subject");
+  return validCode(subject, 128) ? subject : null;
+}
+
+async function readJson(request, maxBytes = 2048) {
+  const contentType = request.headers.get("content-type") || "";
+  if (contentType.split(";", 1)[0].trim().toLowerCase() !== "application/json") return null;
+  const declared = request.headers.get("content-length");
+  if (declared !== null && (!/^(0|[1-9][0-9]*)$/.test(declared) || Number(declared) > maxBytes)) {
+    return null;
+  }
+  if (!request.body) return null;
+
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel("request_body_too_large").catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let raw;
+  try {
+    raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+  try {
+    const value = JSON.parse(raw);
+    return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeId(prefix) {
+  return prefix + "_" + crypto.randomUUID().replace(/-/g, "");
+}
+
+function exactKeys(value, allowed) {
+  return value && typeof value === "object" && !Array.isArray(value) &&
+    Object.keys(value).every(key => allowed.includes(key));
+}
+
+function requestedLimit(url) {
+  const raw = url.searchParams.get("limit");
+  if (raw === null) return 50;
+  if (!/^(?:[1-9][0-9]?)$|^100$/.test(raw)) return null;
+  return Number(raw);
+}
+
+async function operatorRequest(request, env, url) {
+  const claims = await verifyOperatorAccessRequest(request, env);
+  if (!claims) return json({ error: "unauthorized" }, 401);
+  const path = url.pathname;
+  const limit = requestedLimit(url);
+  const cursorValues = url.searchParams.getAll("cursor");
+  const cursor = cursorValues.length === 1 && cursorValues[0].length <= 512 ? cursorValues[0] : null;
+  const tenantKeysListMatch = /^\/operator\/v1\/tenants\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/keys$/.exec(path);
+  if ((path === "/operator/v1/tenants" || path === "/operator/v1/audit" || tenantKeysListMatch) &&
+      (limit === null || cursorValues.length > 1 || (cursorValues.length === 1 && cursor === null))) {
+    return json({ error: "invalid_limit" }, 400);
+  }
+  try {
+    if (request.method === "GET" && path === "/operator/v1/tenants") {
+      const page = await listTenants(env.DB, env, claims, { limit, cursor });
+      return json({ tenants: page.items, next_cursor: page.nextCursor });
+    }
+    if (request.method === "POST" && path === "/operator/v1/tenants") {
+      const body = await readJson(request, 4096);
+      if (!exactKeys(body, ["tenant_id", "name"]) ||
+          !validCode(body.tenant_id) || typeof body.name !== "string") {
+        return json({ error: "invalid_request" }, 400);
+      }
+      const tenant = await provisionTenant(env.DB, env, claims, {
+        tenantId: body.tenant_id, name: body.name
+      });
+      return json({ tenant }, 201);
+    }
+    if (request.method === "GET" && path === "/operator/v1/audit") {
+      const page = await listOperatorAuditEvents(env.DB, env, claims, { limit, cursor });
+      return json({ events: page.items, next_cursor: page.nextCursor });
+    }
+    const tenantMatch = /^\/operator\/v1\/tenants\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})$/.exec(path);
+    if (request.method === "PATCH" && tenantMatch) {
+      const body = await readJson(request, 2048);
+      if (!exactKeys(body, ["status"]) || !["active", "suspended"].includes(body.status)) {
+        return json({ error: "invalid_request" }, 400);
+      }
+      const changed = await changeTenantStatus(env.DB, env, claims, {
+        tenantId: tenantMatch[1], status: body.status
+      });
+      return json({ tenant_id: tenantMatch[1], status: body.status, changed });
+    }
+    if (request.method === "GET" && tenantKeysListMatch) {
+      const page = await listTenantKeys(env.DB, env, claims, {
+        tenantId: tenantKeysListMatch[1], limit, cursor
+      });
+      return json({ keys: page.items, next_cursor: page.nextCursor });
+    }
+    const keyMatch = /^\/operator\/v1\/tenants\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/keys$/.exec(path);
+    if (request.method === "POST" && keyMatch) {
+      const body = await readJson(request, 2048);
+      if (!exactKeys(body, ["key_id", "scopes", "expires_at"]) ||
+          !validCode(body.key_id) || !Array.isArray(body.scopes) ||
+          (body.expires_at !== undefined && body.expires_at !== null &&
+            (!Number.isSafeInteger(body.expires_at) || body.expires_at <= Date.now()))) {
+        return json({ error: "invalid_request" }, 400);
+      }
+      const key = await issueTenantKey(env.DB, env, claims, {
+        tenantId: keyMatch[1], keyId: body.key_id, scopes: body.scopes,
+        expiresAt: body.expires_at ?? null
+      });
+      return json({ key }, 201);
+    }
+    const rotateMatch = /^\/operator\/v1\/tenants\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/keys\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/rotate$/.exec(path);
+    if (request.method === "POST" && rotateMatch) {
+      const body = await readJson(request, 2048);
+      if (!exactKeys(body, ["new_key_id", "scopes", "expires_at"]) ||
+          !validCode(body.new_key_id) || !Array.isArray(body.scopes) ||
+          (body.expires_at !== undefined && body.expires_at !== null &&
+            (!Number.isSafeInteger(body.expires_at) || body.expires_at <= Date.now()))) {
+        return json({ error: "invalid_request" }, 400);
+      }
+      const key = await rotateTenantKey(env.DB, env, claims, {
+        tenantId: rotateMatch[1], oldKeyId: rotateMatch[2], newKeyId: body.new_key_id,
+        scopes: body.scopes, expiresAt: body.expires_at ?? null
+      });
+      return json({ key }, 201);
+    }
+    const revokeMatch = /^\/operator\/v1\/tenants\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/keys\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})$/.exec(path);
+    if (request.method === "DELETE" && revokeMatch) {
+      const revoked = await revokeTenantKey(env.DB, env, claims, {
+        tenantId: revokeMatch[1], keyId: revokeMatch[2]
+      });
+      return revoked ? json({ revoked: true }) : json({ error: "not_found" }, 404);
+    }
+    return json({ error: "not_found" }, 404);
+  } catch (error) {
+    if (error?.status === 403) return json({ error: "forbidden" }, 403);
+    if (error?.status === 409) return json({ error: "conflict" }, 409);
+    if (error instanceof TypeError) return json({ error: "invalid_request" }, 400);
+    return json({ error: "operator_operation_failed" }, 503);
+  }
+}
+
+async function createChallenge(request, env) {
+  let auth;
+  try {
+    auth = await authenticateTenantRequest(request, env.DB, "verification:create");
+  } catch {
+    return json({ error: "service_unavailable" }, 503);
+  }
+  if (!auth) return json({ error: "unauthorized" }, 401);
+  const subject = subjectFromRequest(request);
+  if (!subject) return json({ error: "invalid_subject_context" }, 400);
+  const body = await readJson(request);
+  if (!body || Object.keys(body).some(key => !["purpose"].includes(key)) ||
+      typeof body.purpose !== "string" || !PURPOSES.has(body.purpose)) {
+    return json({ error: "invalid_request" }, 400);
+  }
+
+  const now = Date.now();
+  try {
+    const subjectLimit = await consumeRateLimit(env.DB, {
+      tenantId: auth.tenantId, subjectId: subject, bucket: "challenge_subject",
+      limit: 10, windowMs: 60_000, now, hmacKey: env.RATE_LIMIT_HMAC_KEY
+    });
+    if (!subjectLimit.allowed) {
+      return json({ error: "rate_limited", retry_after_seconds: Math.max(1, Math.ceil((subjectLimit.resetAt - now) / 1000)) }, 429);
+    }
+    const tenantLimit = await consumeRateLimit(env.DB, {
+      tenantId: auth.tenantId, subjectId: "tenant-wide-counter", bucket: "challenge_tenant",
+      limit: 120, windowMs: 60_000, now, hmacKey: env.RATE_LIMIT_HMAC_KEY
+    });
+    if (!tenantLimit.allowed) {
+      return json({ error: "rate_limited", retry_after_seconds: Math.max(1, Math.ceil((tenantLimit.resetAt - now) / 1000)) }, 429);
+    }
+  } catch {
+    return json({ error: "rate_limit_unavailable" }, 503);
+  }
+  const challenge = createLivenessChallenge({ now, ttlMs: 90_000 });
+  try {
+    await insertChallengeWithAudit(env.DB, {
+      challenge, tenantId: auth.tenantId, subjectId: subject,
+      purpose: body.purpose, eventId: safeId("evt"), now
+    });
+  } catch {
+    return json({ error: "challenge_creation_failed" }, 503);
+  }
+
+  return json({
+    challenge_id: challenge.id,
+    actions: challenge.actions,
+    purpose: body.purpose,
+    issued_at: new Date(challenge.issuedAt).toISOString(),
+    expires_at: new Date(challenge.expiresAt).toISOString()
+  }, 201);
+}
+
+async function getVerification(request, env, verificationId) {
+  let auth;
+  try {
+    auth = await authenticateTenantRequest(request, env.DB, "verification:read");
+  } catch {
+    return json({ error: "service_unavailable" }, 503);
+  }
+  if (!auth) return json({ error: "unauthorized" }, 401);
+  const subject = subjectFromRequest(request);
+  if (!subject || !validCode(verificationId)) return json({ error: "not_found" }, 404);
+  try {
+    const row = await env.DB.prepare(`SELECT verification_id, status, reason_code, created_at
+      FROM hero_trust_verifications
+      WHERE verification_id = ? AND tenant_id = ? AND subject_id = ? LIMIT 1`)
+      .bind(verificationId, auth.tenantId, subject).first();
+    if (!row) return json({ error: "not_found" }, 404);
+    return json({
+      verification_id: row.verification_id,
+      status: row.status,
+      reason_code: row.reason_code,
+      created_at: new Date(Number(row.created_at)).toISOString()
+    });
+  } catch {
+    return json({ error: "service_unavailable" }, 503);
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/operator/v1/")) {
+      return operatorRequest(request, env, url);
+    }
+    if (request.method === "GET" && url.pathname === "/healthz") {
+      return json({ service: "HERO TRUST", status: "ok", api_version: "v1" });
+    }
+    if (request.method === "POST" && url.pathname === "/v1/challenges") {
+      return createChallenge(request, env);
+    }
+    const match = /^\/v1\/verifications\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})$/.exec(url.pathname);
+    if (request.method === "GET" && match) return getVerification(request, env, match[1]);
+    if (request.method === "POST" && url.pathname === "/v1/verifications") {
+      let auth;
+      try {
+        auth = await authenticateTenantRequest(request, env.DB, "verification:create");
+      } catch {
+        return json({ error: "service_unavailable" }, 503);
+      }
+      if (!auth) return json({ error: "unauthorized" }, 401);
+      if (!subjectFromRequest(request)) return json({ error: "invalid_subject_context" }, 400);
+      // Do not accept or queue biometric media until a trusted inference adapter
+      // and private, short-lived upload pipeline are configured.
+      return json({ error: "inference_not_configured", status: "unavailable" }, 503);
+    }
+    return json({ error: "not_found" }, 404);
+  },
+  async scheduled(controller, env) {
+    const now = Date.now();
+    await env.DB.prepare("DELETE FROM hero_trust_rate_limits WHERE expires_at <= ?")
+      .bind(now).run();
+
+    // Challenge retention is a policy decision. Never invent a default period.
+    // When the approved duration is configured, remove only expired challenges
+    // that have no verification record depending on their foreign key.
+    if (env.CHALLENGE_RETENTION_MS !== undefined && env.CHALLENGE_RETENTION_MS !== "") {
+      if (!/^[1-9][0-9]*$/.test(String(env.CHALLENGE_RETENTION_MS))) {
+        throw new TypeError("Invalid CHALLENGE_RETENTION_MS");
+      }
+      const retentionMs = Number(env.CHALLENGE_RETENTION_MS);
+      if (!Number.isSafeInteger(retentionMs) || retentionMs <= 0) {
+        throw new TypeError("Invalid CHALLENGE_RETENTION_MS");
+      }
+      await env.DB.prepare(`DELETE FROM hero_trust_challenges
+        WHERE expires_at <= ?
+          AND NOT EXISTS (SELECT 1 FROM hero_trust_verifications v
+            WHERE v.challenge_hash = hero_trust_challenges.challenge_hash)`)
+        .bind(now - retentionMs).run();
+    }
+  }
+};

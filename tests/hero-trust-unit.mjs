@@ -33,7 +33,17 @@ assert.deepEqual(evaluateEvidence({
   verifiedBy: "trusted-inference",
   signatureVerified: true,
   liveness: { passed: true, modelVersion: "live-1" },
-  faceMatch: { passed: true, modelVersion: "face-1" }
+  faceMatch: { passed: true, modelVersion: "face-1" },
+    provenance: {
+      modelArtifactId: "artifact-test-v1",
+      modelDigest: "sha256:" + "a".repeat(64),
+      modelVersion: "model-test-v1",
+      preprocessingVersion: "preprocess-v1",
+      livenessMethodVersion: "liveness-method-v1",
+      faceComparisonVersion: "face-method-v1",
+      thresholdPolicyVersion: "threshold-v1",
+      evaluationReportVersion: "evaluation-v1"
+    },
 }), { status: "pending_review", reason: "trusted_evidence_missing" });
 
 const keyPair = await webcrypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
@@ -50,7 +60,17 @@ const payload = {
   issuedAt: now - 1_000,
   expiresAt: now + 30_000,
   liveness: { passed: true, modelVersion: "live-v1" },
-  faceMatch: { passed: true, modelVersion: "face-v1" }
+  faceMatch: { passed: true, modelVersion: "face-v1" },
+    provenance: {
+      modelArtifactId: "artifact-test-v1",
+      modelDigest: "sha256:" + "a".repeat(64),
+      modelVersion: "model-test-v1",
+      preprocessingVersion: "preprocess-v1",
+      livenessMethodVersion: "liveness-method-v1",
+      faceComparisonVersion: "face-method-v1",
+      thresholdPolicyVersion: "threshold-v1",
+      evaluationReportVersion: "evaluation-v1"
+    },
 };
 const signedPayload = JSON.stringify(payload);
 const signature = Buffer.from(await webcrypto.subtle.sign(
@@ -62,6 +82,18 @@ const evidence = await verifySignedInferenceEvidence({
 });
 assert.equal(evaluateEvidence(evidence).status, "approved");
 assert.equal(evaluateEvidence(evidence).modelVersions.liveness, "live-v1");
+assert.equal(evaluateEvidence(evidence).modelVersions.provenance.modelDigest, "sha256:" + "a".repeat(64));
+const missingProvenancePayload = { ...payload };
+delete missingProvenancePayload.provenance;
+const missingProvenanceText = JSON.stringify(missingProvenancePayload);
+const missingProvenanceSignature = Buffer.from(await webcrypto.subtle.sign(
+  { name: "Ed25519" }, keyPair.privateKey, new TextEncoder().encode(missingProvenanceText)
+)).toString("base64url");
+const missingProvenance = await verifySignedInferenceEvidence({
+  signedPayload: missingProvenanceText, signature: missingProvenanceSignature,
+  publicKeyJwk, expected, now, cryptoApi: webcrypto
+});
+assert.deepEqual(missingProvenance, { status: "pending_review", reason: "incomplete_evidence" });
 
 const wrongAccount = await verifySignedInferenceEvidence({
   signedPayload, signature, publicKeyJwk,

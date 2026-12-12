@@ -53,6 +53,46 @@ export async function insertChallenge(db, {
  * Atomic compare-and-set: exactly one concurrent request can consume a challenge.
  * A consumed challenge remains consumed if later persistence fails (fail closed).
  */
+/**
+ * Persist a newly issued challenge and its audit event in one D1 batch.
+ * D1 executes batch statements transactionally: if either statement fails,
+ * neither row is committed. The migration marker ties the audit row to this
+ * exact challenge insert without storing the challenge secret.
+ */
+export async function insertChallengeWithAudit(db, {
+  challenge, tenantId, subjectId, purpose = "identity", eventId,
+  now = Date.now(), cryptoApi = globalThis.crypto
+} = {}) {
+  if (!isGeneratedLivenessChallenge(challenge)) {
+    throw new Error("Only server-generated liveness challenges can be persisted");
+  }
+  if (!Number.isFinite(now) || !Number.isFinite(challenge.issuedAt) ||
+      !Number.isFinite(challenge.expiresAt) || challenge.issuedAt > now ||
+      challenge.expiresAt <= now || challenge.expiresAt - challenge.issuedAt > 180_000) {
+    throw new TypeError("Invalid or expired challenge");
+  }
+  const tenant = requiredCode(tenantId, "tenantId", 128);
+  const subject = requiredCode(subjectId, "subjectId", 128);
+  const purposeValue = requiredCode(purpose, "purpose", 80);
+  const auditId = requiredCode(eventId, "eventId", 128);
+  const challengeHash = await hashChallengeId(challenge.id, cryptoApi);
+  const results = await db.batch([
+    db.prepare(`INSERT INTO hero_trust_challenges
+      (challenge_hash, tenant_id, subject_id, purpose, issued_at, expires_at, consumed_at, created_at, audit_event_id)
+      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
+      .bind(challengeHash, tenant, subject, purposeValue, challenge.issuedAt, challenge.expiresAt, now, auditId),
+    db.prepare(`INSERT INTO hero_trust_audit
+      (event_id, tenant_id, subject_id, verification_id, event_type, reason_code, created_at)
+      VALUES (?, ?, ?, NULL, 'challenge_created', 'challenge_issued', ?)`)
+      .bind(auditId, tenant, subject, now)
+  ]);
+  if (Number(results?.[0]?.meta?.changes ?? 0) !== 1 ||
+      Number(results?.[1]?.meta?.changes ?? 0) !== 1) {
+    throw new Error("Challenge and audit persistence was incomplete");
+  }
+  return Object.freeze({ challengeHash, tenantId: tenant, subjectId: subject, expiresAt: challenge.expiresAt });
+}
+
 export async function consumeChallenge(db, {
   challengeId, tenantId, subjectId, purpose = "identity", now = Date.now(), cryptoApi = globalThis.crypto
 } = {}) {
@@ -105,6 +145,140 @@ export async function insertVerification(db, {
       requiredCode(evidence.faceMatch.modelVersion, "faceModelVersion", 100),
       evidence.issuedAt, evidence.expiresAt, now).run();
   return Object.freeze({ verificationId, status: decision.status, reason: decision.reason });
+}
+
+/**
+ * Atomically consume a challenge, persist the signed-evidence decision and
+ * append its audit event. The per-transaction consumption marker prevents a
+ * previously consumed challenge (including one consumed at the same clock
+ * millisecond) from being mistaken for the challenge consumed by this batch.
+ *
+ * D1 batch is transactional: any SQL error, including an audit insert failure,
+ * rolls back all three writes. A zero-row conditional update produces zero
+ * downstream inserts and is rejected after the batch without changing state.
+ */
+export async function recordVerificationAtomically(db, {
+  verificationId, eventId, tenantId, subjectId, purpose = "identity",
+  evidence, now = Date.now()
+} = {}) {
+  if (!isVerifiedInferenceEvidence(evidence)) {
+    throw new Error("Only verifier-created signed evidence can be persisted");
+  }
+  if (!Number.isFinite(now) || !Number.isFinite(evidence.issuedAt) ||
+      !Number.isFinite(evidence.expiresAt) || evidence.expiresAt <= now ||
+      evidence.expiresAt <= evidence.issuedAt || evidence.expiresAt - evidence.issuedAt > 120_000) {
+    throw new TypeError("Invalid or expired evidence time range");
+  }
+
+  const tenant = requiredCode(tenantId, "tenantId", 128);
+  const subject = requiredCode(subjectId, "subjectId", 128);
+  const purposeValue = requiredCode(purpose, "purpose", 80);
+  const verification = requiredCode(verificationId, "verificationId", 128);
+  const auditId = requiredCode(eventId, "eventId", 128);
+  const issuer = requiredCode(evidence.issuer, "issuer", 200);
+  if (evidence.subject !== subject) {
+    throw new Error("Evidence subject does not match authenticated subject");
+  }
+
+  const challengeHash = await hashChallengeId(evidence.challengeId);
+  const decision = evaluateEvidence(evidence);
+  if (decision.status !== "approved" && decision.status !== "manual_review") {
+    throw new Error("Evidence did not produce a persistable decision");
+  }
+
+  const findCommitted = async () => {
+    try {
+      return await db.prepare(`SELECT c.consumption_event_id, v.verification_id,
+          v.status, v.reason_code, v.inference_issuer,
+          v.liveness_model_version, v.face_model_version,
+          v.evidence_issued_at, v.evidence_expires_at, a.event_id
+        FROM hero_trust_challenges c
+        JOIN hero_trust_verifications v
+          ON v.challenge_hash = c.challenge_hash
+          AND v.tenant_id = c.tenant_id AND v.subject_id = c.subject_id
+        JOIN hero_trust_audit a
+          ON a.verification_id = v.verification_id
+          AND a.tenant_id = v.tenant_id AND a.subject_id = v.subject_id
+          AND a.event_type = 'verification_recorded'
+        WHERE c.challenge_hash = ? AND c.tenant_id = ? AND c.subject_id = ?
+          AND c.consumption_event_id = ? AND v.verification_id = ? AND a.event_id = ?
+        LIMIT 1`)
+        .bind(challengeHash, tenant, subject, auditId, verification, auditId).first();
+    } catch {
+      return null;
+    }
+  };
+  const isSameCommittedRequest = row => !!row &&
+    row.status === decision.status && row.reason_code === decision.reason &&
+    row.inference_issuer === issuer &&
+    row.liveness_model_version === evidence.liveness.modelVersion &&
+    row.face_model_version === evidence.faceMatch.modelVersion &&
+    Number(row.evidence_issued_at) === evidence.issuedAt &&
+    Number(row.evidence_expires_at) === evidence.expiresAt;
+
+  let results;
+  try {
+    results = await db.batch([
+    db.prepare(`UPDATE hero_trust_challenges
+      SET consumed_at = ?, consumption_event_id = ?
+      WHERE challenge_hash = ? AND tenant_id = ? AND subject_id = ? AND purpose = ?
+        AND consumed_at IS NULL AND issued_at <= ? AND expires_at > ?
+        AND issued_at <= ? AND expires_at >= ?`)
+      .bind(now, auditId, challengeHash, tenant, subject, purposeValue,
+        now, now, evidence.issuedAt, evidence.expiresAt),
+    db.prepare(`INSERT INTO hero_trust_verifications
+      (verification_id, challenge_hash, tenant_id, subject_id, status, reason_code,
+       inference_issuer, liveness_model_version, face_model_version,
+       evidence_issued_at, evidence_expires_at, created_at)
+      SELECT ?, c.challenge_hash, c.tenant_id, c.subject_id, ?, ?, ?, ?, ?, ?, ?, ?
+      FROM hero_trust_challenges c
+      WHERE c.challenge_hash = ? AND c.tenant_id = ? AND c.subject_id = ?
+        AND c.purpose = ? AND c.consumption_event_id = ? AND c.consumed_at = ?`)
+      .bind(verification, decision.status, decision.reason, issuer,
+        requiredCode(evidence.liveness.modelVersion, "livenessModelVersion", 100),
+        requiredCode(evidence.faceMatch.modelVersion, "faceModelVersion", 100),
+        evidence.issuedAt, evidence.expiresAt, now,
+        challengeHash, tenant, subject, purposeValue, auditId, now),
+    db.prepare(`INSERT INTO hero_trust_audit
+      (event_id, tenant_id, subject_id, verification_id, event_type, reason_code, created_at)
+      SELECT ?, v.tenant_id, v.subject_id, v.verification_id,
+        'verification_recorded', v.reason_code, ?
+      FROM hero_trust_verifications v
+      WHERE v.verification_id = ? AND v.challenge_hash = ?
+        AND v.tenant_id = ? AND v.subject_id = ?`)
+      .bind(auditId, now, verification, challengeHash, tenant, subject)
+    ]);
+  } catch (error) {
+    // A retry after a committed batch can hit the one-use/UNIQUE guards.
+    // Return success only if the exact same decision and audit record exist.
+    const committed = await findCommitted();
+    if (isSameCommittedRequest(committed)) {
+      return Object.freeze({
+        verificationId: verification, status: decision.status,
+        reason: decision.reason, challengeHash, auditEventId: auditId
+      });
+    }
+    throw error;
+  }
+
+  const changes = results.map(result => Number(result?.meta?.changes ?? result?.changes ?? 0));
+  if (changes.length !== 3 || changes.some(count => count !== 1)) {
+    const committed = await findCommitted();
+    if (isSameCommittedRequest(committed)) {
+      return Object.freeze({
+        verificationId: verification, status: decision.status,
+        reason: decision.reason, challengeHash, auditEventId: auditId
+      });
+    }
+    throw new Error("Verification transaction did not consume, persist and audit exactly one record");
+  }
+  return Object.freeze({
+    verificationId: verification,
+    status: decision.status,
+    reason: decision.reason,
+    challengeHash,
+    auditEventId: auditId
+  });
 }
 
 export async function insertAuditEvent(db, {
