@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
 import { createLivenessChallenge, verifySignedInferenceEvidence } from "../server/hero-trust.mjs";
-import { insertChallengeWithAudit, recordVerificationAtomically } from "../server/hero-trust-store.mjs";
+import { insertChallengeWithAudit, recordVerificationAtomically, hashChallengeId } from "../server/hero-trust-store.mjs";
 
 const raw = new DatabaseSync(":memory:");
 for (const migration of ["0001_hero_trust.sql", "0008_challenge_audit_atomicity.sql", "0009_atomic_verification_consumption.sql", "0010_private_media_sessions.sql", "0011_private_media_upload_context.sql", "0012_private_media_bundles.sql", "0013_persist_challenge_actions.sql", "0014_private_media_inference_handles.sql"]) {
@@ -92,6 +92,13 @@ async function newChallenge(subjectId, eventId) {
 // Happy path: challenge consumption, verification and audit are all persisted.
 const challenge = await newChallenge("driver-atomic", "audit-challenge-1");
 const evidence = await setupEvidence("driver-atomic", challenge.id);
+await assert.rejects(recordVerificationAtomically(db, {
+  verificationId: "ver-before-delete", eventId: "evt-before-delete",
+  tenantId: "tenant-atomic", subjectId: "driver-atomic",
+  purpose: "driver_onboarding", bundleId: "missing-bundle", evidence, now
+}));
+assert.equal(raw.prepare("SELECT consumed_at FROM hero_trust_challenges WHERE challenge_hash = ?")
+  .get(await hashChallengeId(challenge.id)).consumed_at, null);
 const saved = await recordVerificationAtomically(db, {
   verificationId: "verification-atomic-1", eventId: "audit-verification-1",
   tenantId: "tenant-a", subjectId: "driver-atomic",
