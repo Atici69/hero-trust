@@ -10,6 +10,7 @@ import { createLivenessChallenge, verifySignedInferenceEvidence } from "../serve
 
 const raw = new DatabaseSync(":memory:");
 raw.exec(readFileSync(new URL("../migrations/0001_hero_trust.sql", import.meta.url), "utf8"));
+raw.exec(readFileSync(new URL("../migrations/0013_persist_challenge_actions.sql", import.meta.url), "utf8"));
 const db = {
   prepare(sql) {
     let args = [];
