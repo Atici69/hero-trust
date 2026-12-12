@@ -47,11 +47,14 @@ def _sha256(path: Path) -> str:
 def _image(data: bytes) -> np.ndarray:
     if not isinstance(data, bytes) or not data or len(data) > 8 * 1024 * 1024:
         raise ValueError("invalid_image")
-    decoded = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if not (data.startswith(bytes.fromhex("ffd8ff")) or data.startswith(bytes.fromhex("89504e470d0a1a0a")) or
+            (data.startswith(b"RIFF") and data[8:12] == b"WEBP")):
+        raise ValueError("unsupported_image_format")
+    decoded = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
     if decoded is None:
         raise ValueError("invalid_image")
     h, w = decoded.shape[:2]
-    if w < 160 or h < 160 or w > 4096 or h > 4096:
+    if w < 160 or h < 160 or w > 4096 or h > 4096 or w * h > 16_000_000:
         raise ValueError("unsupported_image_dimensions")
     return cv2.cvtColor(decoded, cv2.COLOR_BGR2RGB)
 
@@ -222,7 +225,8 @@ class NativeBiometricEngine:
             poses.append(self._pose(crop))
 
         live_score = float(min(liveness_scores))
-        match_score = float(np.mean([_cosine(reference_embedding, item) for item in embeddings]))
+        frame_match_scores = [_cosine(reference_embedding, item) for item in embeddings]
+        match_score = float(min(frame_match_scores))
         live_pass = live_score >= self.config.liveness_threshold and self._challenge_passed(
             poses, challenge_actions)
         match_pass = match_score >= self.config.face_match_threshold
@@ -243,7 +247,16 @@ class NativeBiometricEngine:
                 "evaluationReportVersion": self.manifest["evaluationReportVersion"],
             },
         }
-        signed_payload = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+        return payload
+
+    def sign_evidence(self, payload: dict[str, Any], *, now_ms: int) -> dict[str, str]:
+        """Sign only after the caller has confirmed deletion of every source object."""
+        if not isinstance(payload, dict) or not isinstance(now_ms, int) or now_ms <= 0:
+            raise ValueError("invalid_evidence_payload")
+        claims = dict(payload)
+        claims["issuedAt"] = now_ms
+        claims["expiresAt"] = now_ms + 60_000
+        signed_payload = json.dumps(claims, separators=(",", ":"), ensure_ascii=False)
         signature = self.private_key.sign(signed_payload.encode("utf-8"))
         return {"keyId": self.config.key_id, "signedPayload": signed_payload,
                 "signature": base64.urlsafe_b64encode(signature).rstrip(b"=").decode("ascii")}
