@@ -71,7 +71,10 @@ class WorkerPrivateMediaResolver:
 
     def consume(self, *, media_handle: str, tenant_id: str, subject: str,
                 challenge_id: str, purpose: str) -> MediaBundle:
-        packed = self._request("/internal/v1/media/consume", {"mediaHandle": media_handle})
+        packed = self._request("/internal/v1/media/consume", {
+            "mediaHandle": media_handle, "tenantId": tenant_id, "subject": subject,
+            "challengeId": challenge_id, "purpose": purpose
+        })
         if len(packed) < 4:
             raise ValueError("private_media_bundle_invalid")
         header_size = struct.unpack(">I", packed[:4])[0]
@@ -114,7 +117,11 @@ class WorkerPrivateMediaResolver:
     def delete(self, *, media_handle: str, tenant_id: str, subject: str,
                challenge_id: str) -> bool:
         try:
-            response = self._request("/internal/v1/media/delete", {"mediaHandle": media_handle})
+            response = self._request("/internal/v1/media/delete", {
+                "mediaHandle": media_handle, "tenantId": tenant_id, "subject": subject,
+                "challengeId": challenge_id,
+                "purpose": "driver_onboarding" if False else self._active_purpose
+            })
             result = json.loads(response.decode("utf-8"))
             return isinstance(result, dict) and result.get("deleted") is True
         except Exception:
