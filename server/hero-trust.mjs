@@ -108,11 +108,15 @@ export async function verifySignedInferenceEvidence({
   }
 
   const required = ["issuer", "audience", "subject", "challengeId"];
+  if (expected.tenantId !== undefined) required.push("tenantId");
+  if (expected.purpose !== undefined) required.push("purpose");
   if (required.some(field => typeof payload?.[field] !== "string" || !payload[field])) {
     return pending("evidence_claims_missing");
   }
   if (payload.issuer !== expected.issuer || payload.audience !== expected.audience ||
-      payload.subject !== expected.subject || payload.challengeId !== expected.challengeId) {
+      payload.subject !== expected.subject || payload.challengeId !== expected.challengeId ||
+      (expected.tenantId !== undefined && payload.tenantId !== expected.tenantId) ||
+      (expected.purpose !== undefined && payload.purpose !== expected.purpose)) {
     return pending("evidence_binding_mismatch");
   }
   if (!Number.isFinite(now) || !Number.isFinite(payload.issuedAt) || !Number.isFinite(payload.expiresAt) ||
@@ -146,6 +150,8 @@ export async function verifySignedInferenceEvidence({
 
   const evidence = Object.freeze({
     issuer: payload.issuer,
+    ...(expected.tenantId !== undefined ? { tenantId: payload.tenantId } : {}),
+    ...(expected.purpose !== undefined ? { purpose: payload.purpose } : {}),
     subject: payload.subject,
     challengeId: payload.challengeId,
     issuedAt: payload.issuedAt,
@@ -221,6 +227,8 @@ export async function verifyTrustedInferenceEvidence({
     expected: {
       issuer: entry.issuer,
       audience: entry.audience,
+      tenantId: expected?.tenantId,
+      purpose: expected?.purpose,
       subject: expected?.subject,
       challengeId: expected?.challengeId
     },
