@@ -40,3 +40,7 @@ No claim of live biometric verification or production readiness is made.
 ## Dataset and training pipeline
 
 The research pipeline in `biometric-engine/tools/` now validates consent and provenance metadata, blocks identity leakage across train/validation/test splits, trains a small PyTorch PAD baseline for ONNX export, and computes APCER/BPCER or FAR/FRR operating points from held-out score files. It does not supply training data or certify model quality. The dataset must be lawfully sourced, and raw biometrics stay outside Git.
+
+## Private inference service boundary
+
+A FastAPI app factory is available in `biometric-engine/src/hero_trust_engine/service.py`. It requires injected engine, bearer secret and private-media resolver; there is intentionally no default application or media store. It consumes an opaque one-time handle, evaluates the associated challenge frames, and returns a signed envelope only after the resolver confirms deletion. This is a local integration boundary, not a deployed service. Worker transport, production media resolver and trusted key registration remain incomplete.
