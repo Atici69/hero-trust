@@ -30,11 +30,16 @@ export async function createPrivateMediaBundle(db, {
   const at = clock(now);
   if (!PURPOSES.has(purpose)) throw new TypeError("invalid_purpose");
   const challengeHash = await hashChallengeId(challenge, cryptoApi);
-  const row = await db.prepare(`SELECT expires_at FROM hero_trust_challenges
+  const row = await db.prepare(`SELECT expires_at, actions_json FROM hero_trust_challenges
     WHERE challenge_hash = ? AND tenant_id = ? AND subject_id = ? AND purpose = ?
       AND consumed_at IS NULL AND issued_at <= ? AND expires_at > ? LIMIT 1`)
     .bind(challengeHash, tenant, subject, purpose, at, at).first();
-  if (!row) throw new Error("challenge_unavailable");
+  if (!row || typeof row.actions_json !== "string") throw new Error("challenge_unavailable");
+  let actions;
+  try { actions = JSON.parse(row.actions_json); } catch { throw new Error("challenge_unavailable"); }
+  if (!Array.isArray(actions) || actions.length !== 2 ||
+      actions.some(action => !["turn_left", "turn_right", "look_up", "look_down", "blink"].includes(action)) ||
+      actions[0] === actions[1]) throw new Error("challenge_unavailable");
   const expiresAt = Math.min(Number(row.expires_at), at + MAX_TTL_MS);
   if (!Number.isSafeInteger(expiresAt) || expiresAt <= at) throw new Error("challenge_unavailable");
   const bundleId = newId(cryptoApi);
