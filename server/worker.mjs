@@ -1,4 +1,5 @@
 import { sweepPrivateMediaDeletions } from "./private-media-sweep.mjs";
+import { createPrivateMediaUpload, uploadPrivateMedia } from "./private-media-upload-service.mjs";
 /**
  * HERO TRUST Cloudflare Worker API — phase 1.
  *
@@ -84,6 +85,91 @@ async function readJson(request, maxBytes = 2048) {
 function safeId(prefix) {
   return prefix + "_" + crypto.randomUUID().replace(/-/g, "");
 }
+
+async function readBinary(request, maxBytes = 8 * 1024 * 1024) {
+  const declared = request.headers.get("content-length");
+  if (declared !== null && (!/^(0|[1-9][0-9]*)$/.test(declared) || Number(declared) > maxBytes)) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel("media_too_large").catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+async function createMediaUploadSession(request, env) {
+  let auth;
+  try { auth = await authenticateTenantRequest(request, env.DB, "verification:create"); }
+  catch { return json({ error: "service_unavailable" }, 503); }
+  if (!auth) return json({ error: "unauthorized" }, 401);
+  const subject = subjectFromRequest(request);
+  if (!subject) return json({ error: "invalid_subject_context" }, 400);
+  const body = await readJson(request, 2048);
+  if (!exactKeys(body, ["challenge_id", "purpose"]) ||
+      !validCode(body.challenge_id, 256) || !PURPOSES.has(body.purpose)) {
+    return json({ error: "invalid_request" }, 400);
+  }
+  try {
+    const upload = await createPrivateMediaUpload(env.DB, {
+      tenantId: auth.tenantId, subjectId: subject,
+      challengeId: body.challenge_id, purpose: body.purpose
+    });
+    return json({
+      media_session_id: upload.mediaSessionId,
+      upload_token: upload.uploadToken,
+      expires_at: new Date(upload.expiresAt).toISOString()
+    }, 201);
+  } catch (error) {
+    if (error instanceof TypeError) return json({ error: "invalid_request" }, 400);
+    return json({ error: "media_session_unavailable" }, 409);
+  }
+}
+
+async function uploadMediaContent(request, env, mediaSessionId) {
+  let auth;
+  try { auth = await authenticateTenantRequest(request, env.DB, "verification:create"); }
+  catch { return json({ error: "service_unavailable" }, 503); }
+  if (!auth) return json({ error: "unauthorized" }, 401);
+  const subject = subjectFromRequest(request);
+  if (!subject) return json({ error: "invalid_subject_context" }, 400);
+  if (!env.PRIVATE_MEDIA_BUCKET) return json({ error: "private_media_storage_unavailable" }, 503);
+  const bytes = await readBinary(request);
+  if (!bytes) return json({ error: "invalid_media_body" }, 400);
+  try {
+    const uploaded = await uploadPrivateMedia(env.DB, env.PRIVATE_MEDIA_BUCKET, {
+      tenantId: auth.tenantId, subjectId: subject, mediaSessionId,
+      uploadToken: request.headers.get("x-hero-trust-upload-token"),
+      bytes, contentType: request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase()
+    });
+    return json(uploaded, 201);
+  } catch (error) {
+    if (error instanceof TypeError) return json({ error: "invalid_media" }, 400);
+    if (error?.message === "private_media_storage_unavailable") return json({ error: "private_media_storage_unavailable" }, 503);
+    return json({ error: "media_upload_rejected" }, 409);
+  }
+}
+
 
 function exactKeys(value, allowed) {
   return value && typeof value === "object" && !Array.isArray(value) &&
@@ -284,6 +370,13 @@ export default {
     }
     if (request.method === "POST" && url.pathname === "/v1/challenges") {
       return createChallenge(request, env);
+    }
+    if (request.method === "POST" && url.pathname === "/v1/media-sessions") {
+      return createMediaUploadSession(request, env);
+    }
+    const mediaUploadMatch = /^\\/v1\\/media-sessions\\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\\/content$/.exec(url.pathname);
+    if (request.method === "PUT" && mediaUploadMatch) {
+      return uploadMediaContent(request, env, mediaUploadMatch[1]);
     }
     const match = /^\/v1\/verifications\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})$/.exec(url.pathname);
     if (request.method === "GET" && match) return getVerification(request, env, match[1]);
