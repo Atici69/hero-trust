@@ -97,7 +97,7 @@ export async function requestInferenceEvidence({
       !validOpaque(subject) || !validOpaque(challengeId) ||
       !["driver_onboarding", "passenger_identity"].includes(purpose) ||
       !validOpaque(mediaHandle, 256) ||
-      !Number.isSafeInteger(timeoutMs) || timeoutMs < 250 || timeoutMs > 15_000 ||
+      !Number.isSafeInteger(timeoutMs) || timeoutMs < 250 || timeoutMs > 120_000 ||
       typeof fetchImpl !== "function") {
     return fail("inference_configuration_invalid");
   }

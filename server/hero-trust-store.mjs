@@ -171,7 +171,7 @@ export async function insertVerification(db, {
  * downstream inserts and is rejected after the batch without changing state.
  */
 export async function recordVerificationAtomically(db, {
-  verificationId, eventId, tenantId, subjectId, purpose = "identity",
+  verificationId, eventId, tenantId, subjectId, purpose = "identity", bundleId = null,
   evidence, now = Date.now()
 } = {}) {
   if (!isVerifiedInferenceEvidence(evidence)) {
@@ -188,6 +188,7 @@ export async function recordVerificationAtomically(db, {
   const purposeValue = requiredCode(purpose, "purpose", 80);
   const verification = requiredCode(verificationId, "verificationId", 128);
   const auditId = requiredCode(eventId, "eventId", 128);
+  const bundle = bundleId == null ? null : requiredCode(bundleId, "bundleId", 128);
   const issuer = requiredCode(evidence.issuer, "issuer", 200);
   if (evidence.subject !== subject) {
     throw new Error("Evidence subject does not match authenticated subject");
@@ -236,9 +237,17 @@ export async function recordVerificationAtomically(db, {
       SET consumed_at = ?, consumption_event_id = ?
       WHERE challenge_hash = ? AND tenant_id = ? AND subject_id = ? AND purpose = ?
         AND consumed_at IS NULL AND issued_at <= ? AND expires_at > ?
-        AND issued_at <= ? AND expires_at >= ?`)
+        AND issued_at <= ? AND expires_at >= ?
+        AND (? IS NULL OR EXISTS (
+          SELECT 1 FROM hero_trust_private_media_bundles b
+          WHERE b.bundle_id = ? AND b.tenant_id = ? AND b.subject_id = ?
+            AND b.challenge_hash = hero_trust_challenges.challenge_hash
+            AND b.purpose = hero_trust_challenges.purpose
+            AND b.state = 'deleted' AND b.deletion_confirmed_at IS NOT NULL
+        ))`)
       .bind(now, auditId, challengeHash, tenant, subject, purposeValue,
-        now, now, evidence.issuedAt, evidence.expiresAt),
+        now, now, evidence.issuedAt, evidence.expiresAt,
+        bundle, bundle, tenant, subject),
     db.prepare(`INSERT INTO hero_trust_verifications
       (verification_id, challenge_hash, tenant_id, subject_id, status, reason_code,
        inference_issuer, liveness_model_version, face_model_version,
