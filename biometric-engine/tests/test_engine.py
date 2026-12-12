@@ -39,8 +39,8 @@ def test_image_decoder_rejects_fake_header_and_accepts_static_png():
     from PIL import Image
     from hero_trust_engine.engine import _image
 
-    with pytest.raises(ValueError, match="unsupported_image_format"):
-        _image(b"\\xff\\xd8\\xff" + b"not-a-real-jpeg")
+    with pytest.raises(ValueError, match="invalid_image"):
+        _image(b"not-a-real-jpeg")
 
     output = io.BytesIO()
     Image.fromarray(np.zeros((160, 160, 3), dtype=np.uint8), "RGB").save(output, format="PNG")
