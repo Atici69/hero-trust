@@ -1,4 +1,8 @@
 import { sweepPrivateMediaDeletions } from "./private-media-sweep.mjs";
+import { requestInferenceEvidence } from "./inference-adapter.mjs";
+import { verifyTrustedInferenceEvidence } from "./hero-trust.mjs";
+import { recordVerificationAtomically } from "./hero-trust-store.mjs";
+import { createPrivateInferenceHandle, consumePrivateInferenceHandle, deletePrivateInferenceHandle, isPrivateInferenceServiceRequest } from "./private-inference-media.mjs";
 import { createPrivateMediaUpload, uploadPrivateMedia } from "./private-media-upload-service.mjs";
 import {
   createPrivateMediaBundle, createPrivateMediaBundleUpload, completePrivateMediaBundle
@@ -122,6 +126,116 @@ async function readBinary(request, maxBytes = 8 * 1024 * 1024) {
     offset += chunk.byteLength;
   }
   return bytes;
+}
+
+async function runVerification(request, env) {
+  let auth;
+  try { auth = await authenticateTenantRequest(request, env.DB, "verification:create"); }
+  catch { return json({ error: "service_unavailable", status: "pending_review" }, 503); }
+  if (!auth) return json({ error: "unauthorized" }, 401);
+  const subject = subjectFromRequest(request);
+  if (!subject) return json({ error: "invalid_subject_context" }, 400);
+  if (!env.PRIVATE_MEDIA_BUCKET || typeof env.INFERENCE_SERVICE_URL !== "string" ||
+      typeof env.INFERENCE_SERVICE_TOKEN !== "string" || env.INFERENCE_SERVICE_TOKEN.length < 32 ||
+      typeof env.INFERENCE_MEDIA_TOKEN !== "string" || env.INFERENCE_MEDIA_TOKEN.length < 32 ||
+      typeof env.INFERENCE_TRUSTED_KEYS !== "string") {
+    return json({ error: "inference_not_configured", status: "unavailable" }, 503);
+  }
+  const body = await readJson(request, 2048);
+  if (!exactKeys(body, ["challenge_id", "media_bundle_id", "purpose"]) ||
+      !validChallengeId(body.challenge_id) || !validCode(body.media_bundle_id) ||
+      !PURPOSES.has(body.purpose)) return json({ error: "invalid_request" }, 400);
+
+  let handle;
+  try {
+    handle = await createPrivateInferenceHandle(env.DB, {
+      tenantId: auth.tenantId, subjectId: subject,
+      challengeId: body.challenge_id, purpose: body.purpose,
+      bundleId: body.media_bundle_id
+    });
+  } catch {
+    return json({ error: "media_bundle_unavailable", status: "pending_review" }, 409);
+  }
+
+  const verificationId = safeId("ver");
+  const eventId = safeId("evt");
+  const inference = await requestInferenceEvidence({
+    endpoint: env.INFERENCE_SERVICE_URL,
+    bearerToken: env.INFERENCE_SERVICE_TOKEN,
+    requestId: safeId("req"),
+    tenantId: auth.tenantId,
+    subject,
+    challengeId: body.challenge_id,
+    purpose: body.purpose,
+    mediaHandle: handle.mediaHandle,
+    timeoutMs: 15_000
+  });
+  if (!inference.ok || inference.status !== "unverified") {
+    return json({ error: "inference_unavailable", status: "pending_review" }, 503);
+  }
+  const evidence = await verifyTrustedInferenceEvidence({
+    signedPayload: inference.signedPayload,
+    signature: inference.signature,
+    keyId: inference.keyId,
+    expected: {
+      tenantId: auth.tenantId, subject,
+      challengeId: body.challenge_id, purpose: body.purpose
+    },
+    env
+  });
+  if (!evidence || evidence.status === "pending_review") {
+    return json({ error: "trusted_evidence_rejected", status: "pending_review" }, 503);
+  }
+  try {
+    const recorded = await recordVerificationAtomically(env.DB, {
+      verificationId, eventId, tenantId: auth.tenantId, subjectId: subject,
+      purpose: body.purpose, bundleId: body.media_bundle_id, evidence
+    });
+    return json({
+      verification_id: recorded.verificationId,
+      status: recorded.status,
+      reason: recorded.reason
+    }, 201);
+  } catch {
+    return json({ error: "verification_not_recorded", status: "pending_review" }, 409);
+  }
+}
+
+async function internalMediaConsume(request, env) {
+  if (!isPrivateInferenceServiceRequest(request, env)) return json({ error: "unauthorized" }, 401);
+  if (!env.PRIVATE_MEDIA_BUCKET) return json({ error: "storage_unavailable" }, 503);
+  const body = await readJson(request, 1024);
+  if (!exactKeys(body, ["mediaHandle"]) || typeof body.mediaHandle !== "string") {
+    return json({ error: "invalid_request" }, 400);
+  }
+  try {
+    const packed = await consumePrivateInferenceHandle(env.DB, env.PRIVATE_MEDIA_BUCKET, {
+      mediaHandle: body.mediaHandle
+    });
+    return new Response(packed, {
+      status: 200,
+      headers: {
+        "content-type": "application/octet-stream",
+        "cache-control": "no-store, private",
+        "x-content-type-options": "nosniff"
+      }
+    });
+  } catch {
+    return json({ error: "media_unavailable" }, 409);
+  }
+}
+
+async function internalMediaDelete(request, env) {
+  if (!isPrivateInferenceServiceRequest(request, env)) return json({ error: "unauthorized" }, 401);
+  if (!env.PRIVATE_MEDIA_BUCKET) return json({ error: "storage_unavailable" }, 503);
+  const body = await readJson(request, 1024);
+  if (!exactKeys(body, ["mediaHandle"]) || typeof body.mediaHandle !== "string") {
+    return json({ error: "invalid_request" }, 400);
+  }
+  const deleted = await deletePrivateInferenceHandle(env.DB, env.PRIVATE_MEDIA_BUCKET, {
+    mediaHandle: body.mediaHandle
+  });
+  return deleted ? json({ deleted: true }) : json({ error: "media_deletion_unconfirmed" }, 503);
 }
 
 async function createMediaUploadSession(request, env) {
@@ -477,18 +591,14 @@ export default {
     }
     const match = /^\/v1\/verifications\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})$/.exec(url.pathname);
     if (request.method === "GET" && match) return getVerification(request, env, match[1]);
+    if (request.method === "POST" && url.pathname === "/internal/v1/media/consume") {
+      return internalMediaConsume(request, env);
+    }
+    if (request.method === "POST" && url.pathname === "/internal/v1/media/delete") {
+      return internalMediaDelete(request, env);
+    }
     if (request.method === "POST" && url.pathname === "/v1/verifications") {
-      let auth;
-      try {
-        auth = await authenticateTenantRequest(request, env.DB, "verification:create");
-      } catch {
-        return json({ error: "service_unavailable" }, 503);
-      }
-      if (!auth) return json({ error: "unauthorized" }, 401);
-      if (!subjectFromRequest(request)) return json({ error: "invalid_subject_context" }, 400);
-      // Do not accept or queue biometric media until a trusted inference adapter
-      // and private, short-lived upload pipeline are configured.
-      return json({ error: "inference_not_configured", status: "unavailable" }, 503);
+      return runVerification(request, env);
     }
     return json({ error: "not_found" }, 404);
   },
