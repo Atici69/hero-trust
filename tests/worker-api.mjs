@@ -55,7 +55,7 @@ const privateBucket = {
   async get(key) { const item = storedObjects.get(key); if (!item) return null; return { size: item.value.byteLength, arrayBuffer: async () => item.value.buffer.slice(item.value.byteOffset, item.value.byteOffset + item.value.byteLength), customMetadata: item.options.customMetadata, httpMetadata: item.options.httpMetadata }; },
   async delete(key) { storedObjects.delete(key); }
 };
-const env = { DB: db, RATE_LIMIT_HMAC_KEY: "a".repeat(64) };
+const env = { DB: db, RATE_LIMIT_HMAC_KEY: "a".repeat(64), NODE_ENV: "test" };
 const request = (path, { method = "GET", token, subject, body } = {}) => new Request("https://api.herotrust.test" + path, {
   method,
   headers: {
