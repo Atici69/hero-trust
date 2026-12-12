@@ -4,3 +4,12 @@ compatibility_date = "2026-12-11"
 
 [observability]
 enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hero-trust-prod"
+database_id = "f919cf3d-d5dd-4f7b-bcfd-a2c51ead64c8"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["*/15 * * * *"]
