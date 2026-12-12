@@ -93,3 +93,14 @@ python tools/evaluate_scores.py --scores heldout-pad-scores.csv --task PAD --max
 For face matching, supply `genuine` and `impostor` labels and use `--task MATCH`. Never tune the final threshold on the test split.
 
 A local baseline training run does not satisfy independent evaluation. Report APCER/BPCER by attack type, camera, device, lighting and relevant demographic subgroups; measure face-match FAR/FRR on identity-disjoint subjects. Do not use real user biometrics without documented lawful basis, explicit informed consent where required, secure handling and a reviewed retention/deletion policy.
+
+## Private inference HTTP boundary
+
+`src/hero_trust_engine/service.py` provides an internal FastAPI app factory. It accepts only the opaque media handle from the Worker adapter, authenticates a server-held bearer token, asks an injected resolver to atomically consume the handle, runs inference in a worker thread, and requires confirmed media deletion before returning the signed evidence envelope.
+
+Install the optional service dependencies with `python -m pip install -e ".[service,test]"`. A deployment must inject:
+- a `NativeBiometricEngine` whose four model artifacts and independent evaluation have passed the startup gates;
+- a real private-media resolver that enforces tenant/subject/challenge ownership, one-time handle consumption, expiry and deletion confirmation;
+- a random server-side bearer secret of at least 32 characters.
+
+The app factory deliberately has no default app instance and no default resolver. It cannot be exposed as a public service by merely installing the package. Do not implement a resolver using public URLs, user-controlled object keys, local temporary files without access isolation, or non-atomic handle consumption. The service is still not connected to the Worker or deployed.
