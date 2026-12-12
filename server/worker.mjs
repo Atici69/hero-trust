@@ -168,7 +168,7 @@ async function runVerification(request, env) {
     challengeId: body.challenge_id,
     purpose: body.purpose,
     mediaHandle: handle.mediaHandle,
-    timeoutMs: 15_000
+    timeoutMs: 120_000
   });
   if (!inference.ok || inference.status !== "unverified") {
     return json({ error: "inference_unavailable", status: "pending_review" }, 503);
