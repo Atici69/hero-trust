@@ -12,9 +12,10 @@ function id(prefix, cryptoApi) {
   return prefix + "_" + cryptoApi.randomUUID().replace(/-/g, "");
 }
 function requiredCode(value, label) {
-  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(value)) {
-    throw new TypeError("invalid_" + label);
-  }
+  const valid = label === "challenge"
+    ? typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value)
+    : typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(value);
+  if (!valid) throw new TypeError("invalid_" + label);
   return value;
 }
 function nowValue(value) {
