@@ -1,5 +1,8 @@
 import { sweepPrivateMediaDeletions } from "./private-media-sweep.mjs";
 import { createPrivateMediaUpload, uploadPrivateMedia } from "./private-media-upload-service.mjs";
+import {
+  createPrivateMediaBundle, createPrivateMediaBundleUpload, completePrivateMediaBundle
+} from "./private-media-bundle-service.mjs";
 /**
  * HERO TRUST Cloudflare Worker API — phase 1.
  *
@@ -143,6 +146,86 @@ async function createMediaUploadSession(request, env) {
   } catch (error) {
     if (error instanceof TypeError) return json({ error: "invalid_request" }, 400);
     return json({ error: "media_session_unavailable" }, 409);
+  }
+}
+
+async function createMediaBundle(request, env) {
+  let auth;
+  try { auth = await authenticateTenantRequest(request, env.DB, "verification:create"); }
+  catch { return json({ error: "service_unavailable" }, 503); }
+  if (!auth) return json({ error: "unauthorized" }, 401);
+  const subject = subjectFromRequest(request);
+  if (!subject) return json({ error: "invalid_subject_context" }, 400);
+  const body = await readJson(request, 2048);
+  if (!exactKeys(body, ["challenge_id", "purpose"]) ||
+      !validCode(body.challenge_id, 256) || !PURPOSES.has(body.purpose)) {
+    return json({ error: "invalid_request" }, 400);
+  }
+  try {
+    const bundle = await createPrivateMediaBundle(env.DB, {
+      tenantId: auth.tenantId, subjectId: subject,
+      challengeId: body.challenge_id, purpose: body.purpose
+    });
+    return json({
+      media_bundle_id: bundle.bundleId,
+      expires_at: new Date(bundle.expiresAt).toISOString(),
+      capture_contract: { reference_images: 1, frames_min: 8, frames_max: 40 }
+    }, 201);
+  } catch (error) {
+    if (error instanceof TypeError) return json({ error: "invalid_request" }, 400);
+    return json({ error: "media_bundle_unavailable" }, 409);
+  }
+}
+
+async function createBundleMediaUploadSession(request, env, bundleId) {
+  let auth;
+  try { auth = await authenticateTenantRequest(request, env.DB, "verification:create"); }
+  catch { return json({ error: "service_unavailable" }, 503); }
+  if (!auth) return json({ error: "unauthorized" }, 401);
+  const subject = subjectFromRequest(request);
+  if (!subject) return json({ error: "invalid_subject_context" }, 400);
+  const body = await readJson(request, 2048);
+  if (!exactKeys(body, ["challenge_id", "media_role", "frame_index"]) ||
+      !validCode(body.challenge_id, 256) ||
+      !["reference", "frame"].includes(body.media_role) ||
+      (body.media_role === "reference" && body.frame_index !== undefined) ||
+      (body.media_role === "frame" &&
+        (!Number.isSafeInteger(body.frame_index) || body.frame_index < 0 || body.frame_index > 39))) {
+    return json({ error: "invalid_request" }, 400);
+  }
+  try {
+    const upload = await createPrivateMediaBundleUpload(env.DB, {
+      tenantId: auth.tenantId, subjectId: subject, challengeId: body.challenge_id,
+      purpose: undefined, bundleId, mediaRole: body.media_role,
+      frameIndex: body.media_role === "frame" ? body.frame_index : null
+    });
+    return json({
+      media_session_id: upload.mediaSessionId,
+      upload_token: upload.uploadToken,
+      expires_at: new Date(upload.expiresAt).toISOString()
+    }, 201);
+  } catch (error) {
+    if (error instanceof TypeError) return json({ error: "invalid_request" }, 400);
+    return json({ error: "media_session_unavailable" }, 409);
+  }
+}
+
+async function completeMediaBundle(request, env, bundleId) {
+  let auth;
+  try { auth = await authenticateTenantRequest(request, env.DB, "verification:create"); }
+  catch { return json({ error: "service_unavailable" }, 503); }
+  if (!auth) return json({ error: "unauthorized" }, 401);
+  const subject = subjectFromRequest(request);
+  if (!subject) return json({ error: "invalid_subject_context" }, 400);
+  const body = await readJson(request, 512);
+  if (!exactKeys(body, [])) return json({ error: "invalid_request" }, 400);
+  try {
+    const completed = await completePrivateMediaBundle(env.DB, {
+      tenantId: auth.tenantId, subjectId: subject, bundleId
+    });
+    return json({ media_bundle_id: completed.bundleId, state: completed.state });
+  } catch {
+    return json({ error: "media_bundle_incomplete" }, 409);
   }
 }
 
@@ -373,6 +456,17 @@ export default {
     }
     if (request.method === "POST" && url.pathname === "/v1/media-sessions") {
       return createMediaUploadSession(request, env);
+    }
+    if (request.method === "POST" && url.pathname === "/v1/media-bundles") {
+      return createMediaBundle(request, env);
+    }
+    const bundleUploadMatch = /^\\/v1\\/media-bundles\\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\\/media-sessions$/.exec(url.pathname);
+    if (request.method === "POST" && bundleUploadMatch) {
+      return createBundleMediaUploadSession(request, env, bundleUploadMatch[1]);
+    }
+    const bundleCompleteMatch = /^\\/v1\\/media-bundles\\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\\/complete$/.exec(url.pathname);
+    if (request.method === "POST" && bundleCompleteMatch) {
+      return completeMediaBundle(request, env, bundleCompleteMatch[1]);
     }
     const mediaUploadMatch = /^\/v1\/media-sessions\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/content$/.exec(url.pathname);
     if (request.method === "PUT" && mediaUploadMatch) {
