@@ -46,6 +46,6 @@ def test_dataset_audit_rejects_symlink_escape(tmp_path):
           "split":split,"consent":True,"source_license":"test-license",
           "capture_device":"test-camera","attack_type":"print" if label=="spoof" else ""})
     manifest=tmp_path/"manifest.jsonl"
-    manifest.write_text("\\n".join(json.dumps(x) for x in rows),encoding="utf-8")
+    manifest.write_text("\n".join(json.dumps(x) for x in rows),encoding="utf-8")
     errors=audit(manifest,root)
     assert any(x.endswith(":path_escapes_dataset_root") for x in errors)
