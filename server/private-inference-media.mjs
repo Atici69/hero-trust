@@ -125,7 +125,13 @@ export async function consumePrivateInferenceHandle(db, bucket, {
   }
   const results = await db.batch([
     db.prepare(`UPDATE hero_trust_private_media_handles SET state='processing',consumed_at=?
-      WHERE handle_hash=? AND state='ready' AND expires_at>?`).bind(now,handleHash,now),
+      WHERE handle_hash=? AND state='ready' AND expires_at>?
+        AND EXISTS (
+          SELECT 1 FROM hero_trust_private_media_bundles b
+          WHERE b.bundle_id=hero_trust_private_media_handles.bundle_id
+            AND b.tenant_id=? AND b.subject_id=? AND b.challenge_hash=?
+            AND b.purpose=? AND b.state='ready' AND b.expires_at>?
+        )`).bind(now,handleHash,now,row.tenant_id,row.subject_id,row.challenge_hash,row.purpose,now),
     db.prepare(`UPDATE hero_trust_private_media_bundles SET state='processing',consumed_at=?,updated_at=?
       WHERE bundle_id=? AND tenant_id=? AND subject_id=? AND state='ready' AND expires_at>?`)
       .bind(now,now,row.bundle_id,row.tenant_id,row.subject_id,now),
