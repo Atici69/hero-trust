@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import os
+from io import BytesIO
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
@@ -11,6 +12,7 @@ from typing import Any, Sequence
 import cv2
 import numpy as np
 import onnxruntime as ort
+from PIL import Image, UnidentifiedImageError
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -47,9 +49,16 @@ def _sha256(path: Path) -> str:
 def _image(data: bytes) -> np.ndarray:
     if not isinstance(data, bytes) or not data or len(data) > 8 * 1024 * 1024:
         raise ValueError("invalid_image")
-    if not (data.startswith(bytes.fromhex("ffd8ff")) or data.startswith(bytes.fromhex("89504e470d0a1a0a")) or
-            (data.startswith(b"RIFF") and data[8:12] == b"WEBP")):
-        raise ValueError("unsupported_image_format")
+    try:
+        with Image.open(BytesIO(data)) as source:
+            if source.format not in {"JPEG", "PNG", "WEBP"} or getattr(source, "n_frames", 1) != 1:
+                raise ValueError("unsupported_image_format")
+            width, height = source.size
+            if width < 160 or height < 160 or width > 4096 or height > 4096 or width * height > 16_000_000:
+                raise ValueError("unsupported_image_dimensions")
+            source.verify()
+    except (UnidentifiedImageError, OSError, SyntaxError):
+        raise ValueError("invalid_image") from None
     decoded = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
     if decoded is None:
         raise ValueError("invalid_image")
