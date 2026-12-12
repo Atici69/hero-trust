@@ -30,6 +30,9 @@ function json(data, status = 200) {
 function validCode(value, max = 128) {
   return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9:_-]*$/.test(value) && value.length <= max;
 }
+function validChallengeId(value) {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+}
 
 function subjectFromRequest(request) {
   const subject = request.headers.get("x-hero-trust-subject");
@@ -130,7 +133,7 @@ async function createMediaUploadSession(request, env) {
   if (!subject) return json({ error: "invalid_subject_context" }, 400);
   const body = await readJson(request, 2048);
   if (!exactKeys(body, ["challenge_id", "purpose"]) ||
-      !validCode(body.challenge_id, 256) || !PURPOSES.has(body.purpose)) {
+      !validChallengeId(body.challenge_id) || !PURPOSES.has(body.purpose)) {
     return json({ error: "invalid_request" }, 400);
   }
   try {
@@ -158,7 +161,7 @@ async function createMediaBundle(request, env) {
   if (!subject) return json({ error: "invalid_subject_context" }, 400);
   const body = await readJson(request, 2048);
   if (!exactKeys(body, ["challenge_id", "purpose"]) ||
-      !validCode(body.challenge_id, 256) || !PURPOSES.has(body.purpose)) {
+      !validChallengeId(body.challenge_id) || !PURPOSES.has(body.purpose)) {
     return json({ error: "invalid_request" }, 400);
   }
   try {
@@ -186,7 +189,7 @@ async function createBundleMediaUploadSession(request, env, bundleId) {
   if (!subject) return json({ error: "invalid_subject_context" }, 400);
   const body = await readJson(request, 2048);
   if (!exactKeys(body, ["challenge_id", "purpose", "media_role", "frame_index"]) ||
-      !validCode(body.challenge_id, 256) || !PURPOSES.has(body.purpose) ||
+      !validChallengeId(body.challenge_id) || !PURPOSES.has(body.purpose) ||
       !["reference", "frame"].includes(body.media_role) ||
       (body.media_role === "reference" && body.frame_index !== undefined) ||
       (body.media_role === "frame" &&
