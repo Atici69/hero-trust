@@ -6,6 +6,17 @@
 import { evaluateEvidence, isGeneratedLivenessChallenge, isVerifiedInferenceEvidence } from "./hero-trust.mjs";
 
 const encoder = new TextEncoder();
+const ALLOWED_CHALLENGE_ACTIONS = new Set(["turn_left", "turn_right", "look_up", "look_down", "blink"]);
+
+function serializeChallengeActions(challenge) {
+  const actions = challenge?.actions;
+  if (!Array.isArray(actions) || actions.length !== 2 ||
+      actions.some(action => !ALLOWED_CHALLENGE_ACTIONS.has(action)) ||
+      actions[0] === actions[1]) {
+    throw new TypeError("Invalid server-generated challenge actions");
+  }
+  return JSON.stringify(actions);
+}
 
 function requiredText(value, name, max = 200) {
   if (typeof value !== "string" || !value.trim() || value.length > max) {
@@ -42,10 +53,11 @@ export async function insertChallenge(db, {
   const subject = requiredCode(subjectId, "subjectId", 128);
   const purposeValue = requiredCode(purpose, "purpose", 80);
   const challengeHash = await hashChallengeId(challenge.id, cryptoApi);
+  const actionsJson = serializeChallengeActions(challenge);
   await db.prepare(`INSERT INTO hero_trust_challenges
-    (challenge_hash, tenant_id, subject_id, purpose, issued_at, expires_at, consumed_at, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, NULL, ?)`)
-    .bind(challengeHash, tenant, subject, purposeValue, challenge.issuedAt, challenge.expiresAt, now).run();
+    (challenge_hash, tenant_id, subject_id, purpose, issued_at, expires_at, consumed_at, created_at, actions_json)
+    VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
+    .bind(challengeHash, tenant, subject, purposeValue, challenge.issuedAt, challenge.expiresAt, now, actionsJson).run();
   return Object.freeze({ challengeHash, tenantId: tenant, subjectId: subject, expiresAt: challenge.expiresAt });
 }
 
@@ -76,11 +88,12 @@ export async function insertChallengeWithAudit(db, {
   const purposeValue = requiredCode(purpose, "purpose", 80);
   const auditId = requiredCode(eventId, "eventId", 128);
   const challengeHash = await hashChallengeId(challenge.id, cryptoApi);
+  const actionsJson = serializeChallengeActions(challenge);
   const results = await db.batch([
     db.prepare(`INSERT INTO hero_trust_challenges
-      (challenge_hash, tenant_id, subject_id, purpose, issued_at, expires_at, consumed_at, created_at, audit_event_id)
-      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
-      .bind(challengeHash, tenant, subject, purposeValue, challenge.issuedAt, challenge.expiresAt, now, auditId),
+      (challenge_hash, tenant_id, subject_id, purpose, issued_at, expires_at, consumed_at, created_at, audit_event_id, actions_json)
+      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`)
+      .bind(challengeHash, tenant, subject, purposeValue, challenge.issuedAt, challenge.expiresAt, now, auditId, actionsJson),
     db.prepare(`INSERT INTO hero_trust_audit
       (event_id, tenant_id, subject_id, verification_id, event_type, reason_code, created_at)
       VALUES (?, ?, ?, NULL, 'challenge_created', 'challenge_issued', ?)`)
