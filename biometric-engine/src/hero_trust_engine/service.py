@@ -189,9 +189,14 @@ def create_private_inference_app(*, engine: NativeBiometricEngine,
             )
             if not isinstance(bundle, MediaBundle):
                 raise ValueError("media_bundle_invalid")
-            if not 8 <= len(bundle.capture_frames) <= 40 or len(bundle.challenge_actions) != 2:
+            if (not 8 <= len(bundle.capture_frames) <= 40 or len(bundle.challenge_actions) != 2 or
+                any(action not in {"turn_left", "turn_right", "look_up", "look_down", "blink"}
+                    for action in bundle.challenge_actions) or
+                bundle.challenge_actions[0] == bundle.challenge_actions[1] or
+                not isinstance(bundle.reference_image, bytes) or
+                any(not isinstance(frame, bytes) for frame in bundle.capture_frames)):
                 raise ValueError("media_bundle_invalid")
-            result = await asyncio.to_thread(
+            evidence_payload = await asyncio.to_thread(
                 engine.evaluate,
                 reference_image=bundle.reference_image,
                 capture_frames=bundle.capture_frames,
@@ -218,8 +223,10 @@ def create_private_inference_app(*, engine: NativeBiometricEngine,
 
         if not deleted:
             raise HTTPException(status_code=503, detail="media_deletion_unconfirmed")
-        if not isinstance(result, dict) or set(result) != {"keyId", "signedPayload", "signature"}:
+        if not isinstance(evidence_payload, dict):
             raise HTTPException(status_code=503, detail="inference_unavailable")
-        return result
+        return await asyncio.to_thread(
+            engine.sign_evidence, evidence_payload, now_ms=time.time_ns() // 1_000_000
+        )
 
     return app
