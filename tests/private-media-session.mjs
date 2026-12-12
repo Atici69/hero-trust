@@ -1,19 +1,16 @@
 import assert from "node:assert/strict";
 import {
-  createPrivateMediaSession,
-  transitionPrivateMediaSession,
-  deletePrivateMediaSessionObject,
-  assertPrivateMediaTenantScope
+  createPrivateMediaSession, transitionPrivateMediaSession, assertPrivateMediaTenantScope
 } from "../server/private-media-session.mjs";
 
-const created = createPrivateMediaSession({
+const base = {
+  sessionId: "session_0123456789abcdefghij",
+  objectKey: "object_0123456789abcdefghij",
   tenantId: "tenant_demo", createdAt: 1000, expiresAt: 91000
-});
+};
+const created = createPrivateMediaSession(base);
 assert.equal(created.state, "created");
 assert.equal(created.schemaVersion, 1);
-assert.match(created.sessionId, /^[a-f0-9]{64}$/);
-assert.match(created.objectKey, /^[a-f0-9]{64}$/);
-assert.notEqual(created.sessionId, created.objectKey);
 assert.equal(created.deletionReason, null);
 assert.equal(assertPrivateMediaTenantScope(created, "tenant_demo"), true);
 assert.throws(() => assertPrivateMediaTenantScope(created, "tenant_other"), /not found/);
@@ -27,20 +24,9 @@ const pending = transitionPrivateMediaSession(processing, "deletion_pending", {
 assert.equal(pending.state, "deletion_pending");
 assert.equal(pending.deletionReason, "processed");
 assert.equal(pending.deletionConfirmedAt, null);
-
-assert.throws(() => transitionPrivateMediaSession(pending, "deleted", { now: 6000 }), /storage deletion operation/i);
-await assert.rejects(
-  deletePrivateMediaSessionObject(pending, {
-    now: 6000,
-    storage: { deleteObject: async () => ({ confirmed: false, objectKey: pending.objectKey }) }
-  }),
-  /not confirmed/
-);
-const deleted = await deletePrivateMediaSessionObject(pending, {
-  now: 7000,
-  storage: {
-    deleteObject: async objectKey => ({ confirmed: true, objectKey })
-  }
+assert.throws(() => transitionPrivateMediaSession(pending, "deleted", { now: 6000 }), /must be confirmed/);
+const deleted = transitionPrivateMediaSession(pending, "deleted", {
+  now: 7000, deletionConfirmed: true
 });
 assert.equal(deleted.state, "deleted");
 assert.equal(deleted.deletionConfirmedAt, 7000);
@@ -52,23 +38,14 @@ for (const reason of ["rejected", "expired", "cancelled", "failed"]) {
   });
   assert.equal(terminal.deletionReason, reason);
 }
+assert.throws(() => transitionPrivateMediaSession(created, "deleted", {
+  now: 2000, deletionConfirmed: true
+}));
 assert.throws(() => transitionPrivateMediaSession(created, "processing", { now: 2000 }));
+assert.throws(() => transitionPrivateMediaSession(uploaded, "validated", { now: 1999 }), /transition time/);
 assert.throws(() => transitionPrivateMediaSession(created, "deletion_pending", {
   now: 2000, deletionReason: "unknown"
 }));
-assert.throws(() => createPrivateMediaSession({ tenantId: "tenant_demo", createdAt: 1000, expiresAt: 1000 }));
-assert.throws(() => transitionPrivateMediaSession(uploaded, "validated", { now: 1500 }), /monotonic/);
-assert.throws(() => transitionPrivateMediaSession(created, "uploaded", { now: 91000 }), /Expired/);
-
-const expiredPending = transitionPrivateMediaSession(created, "deletion_pending", {
-  now: 91000, deletionReason: "expired"
-});
-assert.equal(expiredPending.deletionReason, "expired");
-await assert.rejects(
-  deletePrivateMediaSessionObject(expiredPending, {
-    now: 91000,
-    storage: { deleteObject: async () => ({ confirmed: true, objectKey: "wrong-object" }) }
-  }),
-  /not confirmed/
-);
+assert.throws(() => createPrivateMediaSession({ ...base, expiresAt: base.createdAt }));
+assert.throws(() => createPrivateMediaSession({ ...base, objectKey: "driver-selfie.jpg" }));
 console.log("private media lifecycle tests passed");

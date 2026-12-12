@@ -1,3 +1,4 @@
+import { sweepPrivateMediaDeletions } from "./private-media-sweep.mjs";
 /**
  * HERO TRUST Cloudflare Worker API — phase 1.
  *
@@ -322,6 +323,16 @@ export default {
           AND NOT EXISTS (SELECT 1 FROM hero_trust_verifications v
             WHERE v.challenge_hash = hero_trust_challenges.challenge_hash)`)
         .bind(now - retentionMs).run();
+    }
+
+    // Private media cleanup stays dormant until a private R2 bucket binding is configured.
+    // No bucket means no deletion is claimed and the queue remains untouched.
+    if (env.PRIVATE_MEDIA_BUCKET) {
+      await sweepPrivateMediaDeletions(env.DB, {
+        bucket: env.PRIVATE_MEDIA_BUCKET,
+        now,
+        limit: 25
+      });
     }
   }
 };
