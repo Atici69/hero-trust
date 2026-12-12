@@ -16,9 +16,9 @@ const migrations = [
 ];
 for (const file of migrations) raw.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
 const db={
- prepare(sql){return {args:[],bind(...args){this.args=args;return this;},
- async run(){const r=raw.prepare(sql).run(...this.args);return {meta:{changes:Number(r.changes)}};},
- async first(){return raw.prepare(sql).get(...this.args)??null;}};},
+ prepare(sql){return {sql,args:[],bind(...args){this.args=args;return this;},
+ async run(){const r=raw.prepare(this.sql).run(...this.args);return {meta:{changes:Number(r.changes)}};},
+ async first(){return raw.prepare(this.sql).get(...this.args)??null;}};},
  async batch(items){raw.exec("BEGIN IMMEDIATE");try{const out=items.map(s=>raw.prepare(s.sql).run(...s.args));raw.exec("COMMIT");return out.map(x=>({meta:{changes:Number(x.changes)}}));}catch(e){raw.exec("ROLLBACK");throw e;}}
 };
 const now=Date.now();
