@@ -15,7 +15,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8,<9"]
+train = ["torch>=2.3,<3", "onnx>=1.16,<2"]
+service = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1"]
+test = ["pytest>=8,<9", "fastapi>=0.115,<1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
