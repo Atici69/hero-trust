@@ -6,7 +6,7 @@ import { createLivenessChallenge, verifySignedInferenceEvidence } from "../serve
 import { insertChallengeWithAudit, recordVerificationAtomically } from "../server/hero-trust-store.mjs";
 
 const raw = new DatabaseSync(":memory:");
-for (const migration of ["0001_hero_trust.sql", "0008_challenge_audit_atomicity.sql", "0009_atomic_verification_consumption.sql", "0013_persist_challenge_actions.sql"]) {
+for (const migration of ["0001_hero_trust.sql", "0008_challenge_audit_atomicity.sql", "0009_atomic_verification_consumption.sql", "0010_private_media_sessions.sql", "0011_private_media_upload_context.sql", "0012_private_media_bundles.sql", "0013_persist_challenge_actions.sql", "0014_private_media_inference_handles.sql"]) {
   raw.exec(readFileSync(new URL("../migrations/" + migration, import.meta.url), "utf8"));
 }
 
