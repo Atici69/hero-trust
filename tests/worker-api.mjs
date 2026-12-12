@@ -18,7 +18,8 @@ const db = {
       sql, args: [],
       bind(...values) { this.args = values; return this; },
       async run() { const r = raw.prepare(this.sql).run(...this.args); return { meta: { changes: Number(r.changes) } }; },
-      async first() { return raw.prepare(this.sql).get(...this.args) ?? null; }
+      async first() { return raw.prepare(this.sql).get(...this.args) ?? null; },
+      async all() { return { results: raw.prepare(this.sql).all(...this.args) }; }
     };
     return statement;
   },
