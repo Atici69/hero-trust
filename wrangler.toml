@@ -1,0 +1,6 @@
+name = "hero-trust"
+main = "server/worker.mjs"
+compatibility_date = "2026-12-11"
+
+[observability]
+enabled = true
