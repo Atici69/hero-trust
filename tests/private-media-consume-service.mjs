@@ -21,14 +21,25 @@ for (const file of migrations) raw.exec(readFileSync(new URL("../migrations/"+fi
 const db = {
   prepare(sql) {
     return {
-      args: [],
+      sql, args: [],
       bind(...args) { this.args=args; return this; },
       async run() {
-        const result=raw.prepare(sql).run(...this.args);
+        const result=raw.prepare(this.sql).run(...this.args);
         return {meta:{changes:Number(result.changes)}};
       },
-      async first() { return raw.prepare(sql).get(...this.args) ?? null; }
+      async first() { return raw.prepare(this.sql).get(...this.args) ?? null; }
     };
+  },
+  async batch(items) {
+    raw.exec("BEGIN IMMEDIATE");
+    try {
+      const out=items.map(statement=>raw.prepare(statement.sql).run(...statement.args));
+      raw.exec("COMMIT");
+      return out.map(result=>({meta:{changes:Number(result.changes)}}));
+    } catch(error) {
+      raw.exec("ROLLBACK");
+      throw error;
+    }
   }
 };
 const now=Date.now();
