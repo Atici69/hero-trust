@@ -36,7 +36,13 @@ def audit(manifest: Path, dataset_root: Path) -> list[str]:
         key=rel.as_posix().casefold()
         if key in seen_paths: errors.append(prefix+":duplicate_path")
         seen_paths.add(key)
-        if not (dataset_root/rel).is_file(): errors.append(prefix+":image_missing")
+        root_resolved=dataset_root.resolve()
+        candidate=(root_resolved/rel).resolve()
+        try:
+            candidate.relative_to(root_resolved)
+        except ValueError:
+            errors.append(prefix+":path_escapes_dataset_root"); continue
+        if not candidate.is_file(): errors.append(prefix+":image_missing")
         subject=str(row["subject_id"])
         subject_splits[subject].add(str(row["split"]))
         if row["label"] in LABELS and row["split"] in SPLITS:

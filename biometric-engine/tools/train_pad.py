@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse,json,random
 from pathlib import Path
 import cv2,numpy as np
+from validate_dataset import audit
 import torch
 from torch import nn
 from torch.utils.data import Dataset,DataLoader
@@ -45,6 +46,9 @@ def main():
     p.add_argument("--batch-size",type=int,default=32);p.add_argument("--seed",type=int,default=20261212)
     a=p.parse_args()
     if a.epochs<1 or a.batch_size<2: p.error("invalid training parameters")
+    errors=audit(a.manifest,a.dataset_root)
+    if errors:
+        raise SystemExit("dataset_audit_failed:"+json.dumps(errors,ensure_ascii=False))
     random.seed(a.seed);np.random.seed(a.seed);torch.manual_seed(a.seed)
     train=DataLoader(PadDataset(a.manifest,a.dataset_root,"train"),batch_size=a.batch_size,shuffle=True,num_workers=0)
     val=DataLoader(PadDataset(a.manifest,a.dataset_root,"validation"),batch_size=a.batch_size,shuffle=False,num_workers=0)
