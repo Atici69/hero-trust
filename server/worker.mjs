@@ -374,7 +374,7 @@ export default {
     if (request.method === "POST" && url.pathname === "/v1/media-sessions") {
       return createMediaUploadSession(request, env);
     }
-    const mediaUploadMatch = /^\\/v1\\/media-sessions\\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\\/content$/.exec(url.pathname);
+    const mediaUploadMatch = /^\/v1\/media-sessions\/([A-Za-z0-9][A-Za-z0-9:_-]{0,127})\/content$/.exec(url.pathname);
     if (request.method === "PUT" && mediaUploadMatch) {
       return uploadMediaContent(request, env, mediaUploadMatch[1]);
     }
