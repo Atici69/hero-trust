@@ -29,3 +29,23 @@ def test_pad_threshold_report_calculates_error_rates(tmp_path):
     result=evaluate(path,"PAD",0.01)
     assert result["selected_operating_point"]["APCER"]==0
     assert result["selected_operating_point"]["BPCER"]==0
+
+def test_dataset_audit_rejects_symlink_escape(tmp_path):
+    root=tmp_path/"data";root.mkdir()
+    outside=tmp_path/"outside.jpg";outside.write_bytes(b"x")
+    try:
+        (root/"escape.jpg").symlink_to(outside)
+    except OSError:
+        return
+    rows=[]
+    for split,label,name in [
+        ("train","bona_fide","escape.jpg"),("train","spoof","escape.jpg"),
+        ("validation","bona_fide","escape.jpg"),("validation","spoof","escape.jpg"),
+        ("test","bona_fide","escape.jpg"),("test","spoof","escape.jpg")]:
+        rows.append({"path":name,"label":label,"subject_id":split+label,
+          "split":split,"consent":True,"source_license":"test-license",
+          "capture_device":"test-camera","attack_type":"print" if label=="spoof" else ""})
+    manifest=tmp_path/"manifest.jsonl"
+    manifest.write_text("\\n".join(json.dumps(x) for x in rows),encoding="utf-8")
+    errors=audit(manifest,root)
+    assert any(x.endswith(":path_escapes_dataset_root") for x in errors)
