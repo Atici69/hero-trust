@@ -55,8 +55,8 @@ class WorkerPrivateMediaResolver:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 if response.status != 200:
                     raise ValueError("private_media_transport_failed")
-                data = response.read(360 * 1024 * 1024 + 1)
-                if len(data) > 360 * 1024 * 1024:
+                data = response.read(70 * 1024 * 1024 + 1)
+                if len(data) > 70 * 1024 * 1024:
                     raise ValueError("private_media_bundle_too_large")
                 return data
         except (urllib.error.URLError, TimeoutError, OSError):
