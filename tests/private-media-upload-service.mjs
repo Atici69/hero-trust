@@ -7,11 +7,14 @@ import { createLivenessChallenge } from "../server/hero-trust.mjs";
 import { insertChallengeWithAudit } from "../server/hero-trust-store.mjs";
 
 const raw = new DatabaseSync(":memory:");
-for (const file of [
+const migrations = [
  "0001_hero_trust.sql","0002_tenant_api_keys.sql","0003_tenants.sql",
- "0008_challenge_audit_atomicity.sql","0010_private_media_sessions.sql",
- "0011_private_media_upload_context.sql"
-]) raw.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
+ "0004_operator_audit.sql","0005_operator_event_markers.sql",
+ "0006_rate_limits.sql","0007_operator_audit_resource.sql",
+ "0008_challenge_audit_atomicity.sql","0009_atomic_verification_consumption.sql",
+ "0010_private_media_sessions.sql","0011_private_media_upload_context.sql"
+];
+for (const file of migrations) raw.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
 const db={
  prepare(sql){return {args:[],bind(...args){this.args=args;return this;},
  async run(){const r=raw.prepare(sql).run(...this.args);return {meta:{changes:Number(r.changes)}};},
