@@ -99,7 +99,7 @@ const inferenceHandle=await createPrivateInferenceHandle(db,{
   purpose:"driver_onboarding",bundleId:bundle.bundleId,now:now+43,cryptoApi:webcrypto
 });
 const packed=await consumePrivateInferenceHandle(db,bucket,{
-  mediaHandle:inferenceHandle.mediaHandle,now:now+44,cryptoApi:webcrypto
+  mediaHandle:inferenceHandle.mediaHandle,tenantId:"tenant-a",subjectId:"driver-a",challengeId:challenge.id,purpose:"driver_onboarding",now:now+44,cryptoApi:webcrypto
 });
 const headerSize=new DataView(packed.buffer,packed.byteOffset,packed.byteLength).getUint32(0);
 const header=JSON.parse(new TextDecoder().decode(packed.slice(4,4+headerSize)));
@@ -108,10 +108,10 @@ assert.equal(header.subject,"driver-a");
 assert.deepEqual(header.challengeActions,challenge.actions);
 assert.equal(header.media.length,9);
 await assert.rejects(consumePrivateInferenceHandle(db,bucket,{
-  mediaHandle:inferenceHandle.mediaHandle,now:now+45,cryptoApi:webcrypto
+  mediaHandle:inferenceHandle.mediaHandle,tenantId:"tenant-a",subjectId:"driver-a",challengeId:challenge.id,purpose:"driver_onboarding",now:now+45,cryptoApi:webcrypto
 }),/unavailable/);
 assert.equal(await deletePrivateInferenceHandle(db,bucket,{
-  mediaHandle:inferenceHandle.mediaHandle,now:now+46,cryptoApi:webcrypto
+  mediaHandle:inferenceHandle.mediaHandle,tenantId:"tenant-a",subjectId:"driver-a",challengeId:challenge.id,purpose:"driver_onboarding",now:now+46,cryptoApi:webcrypto
 }),true);
 assert.equal(raw.prepare("SELECT state FROM hero_trust_private_media_bundles WHERE bundle_id=?")
   .get(bundle.bundleId).state,"deleted");
