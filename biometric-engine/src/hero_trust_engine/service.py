@@ -115,12 +115,12 @@ class WorkerPrivateMediaResolver:
         )
 
     def delete(self, *, media_handle: str, tenant_id: str, subject: str,
-               challenge_id: str) -> bool:
+               challenge_id: str, purpose: str) -> bool:
         try:
             response = self._request("/internal/v1/media/delete", {
                 "mediaHandle": media_handle, "tenantId": tenant_id, "subject": subject,
                 "challengeId": challenge_id,
-                "purpose": "driver_onboarding" if False else self._active_purpose
+                "purpose": purpose
             })
             result = json.loads(response.decode("utf-8"))
             return isinstance(result, dict) and result.get("deleted") is True
@@ -135,7 +135,7 @@ class PrivateMediaResolver(Protocol):
         ...
 
     def delete(self, *, media_handle: str, tenant_id: str, subject: str,
-               challenge_id: str) -> bool:
+               challenge_id: str, purpose: str) -> bool:
         """Delete all associated source media and confirm deletion."""
         ...
 
@@ -232,6 +232,7 @@ def create_private_inference_app(*, engine: NativeBiometricEngine,
                     tenant_id=payload.tenantId,
                     subject=payload.subject,
                     challenge_id=payload.challengeId,
+                    purpose=payload.purpose,
                 )
             except Exception:
                 deleted = False
