@@ -213,13 +213,12 @@ const inferenceHandle = await createPrivateInferenceHandle(db, {
 let internalResponse = await worker.fetch(request("/internal/v1/media/consume", {
   method: "POST", token: env.INFERENCE_MEDIA_TOKEN, body: { mediaHandle: inferenceHandle.mediaHandle, tenantId: "tenant-test", subject: "driver:1", challengeId: challenge.challenge_id, purpose: "driver_onboarding" }
 }), { ...env, PRIVATE_MEDIA_BUCKET: privateBucket });
-if (internalResponse.status !== 200) console.log("private media consume diagnostic", await internalResponse.clone().text());
 assert.equal(internalResponse.status, 200);
 assert.equal(internalResponse.headers.get("content-type"), "application/octet-stream");
 const transferred = new Uint8Array(await internalResponse.arrayBuffer());
 assert.ok(transferred.byteLength > 0);
 internalResponse = await worker.fetch(request("/internal/v1/media/delete", {
-  method: "POST", token: env.INFERENCE_MEDIA_TOKEN, body: { mediaHandle: inferenceHandle.mediaHandle }
+  method: "POST", token: env.INFERENCE_MEDIA_TOKEN, body: { mediaHandle: inferenceHandle.mediaHandle, tenantId: "tenant-test", subject: "driver:1", challengeId: challenge.challenge_id, purpose: "driver_onboarding" }
 }), { ...env, PRIVATE_MEDIA_BUCKET: privateBucket });
 assert.equal(internalResponse.status, 200);
 assert.deepEqual(await internalResponse.json(), { deleted: true });
