@@ -24,9 +24,15 @@ function token(cryptoApi = globalThis.crypto) {
   return "hth_" + btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 function exactBearer(request, secret) {
-  const value = request.headers.get("authorization");
-  return typeof secret === "string" && secret.length >= 32 &&
-    value === "Bearer " + secret;
+  if (typeof secret !== "string" || secret.length < 32) return false;
+  const expected = new TextEncoder().encode("Bearer " + secret);
+  const actual = new TextEncoder().encode(request.headers.get("authorization") || "");
+  let difference = expected.length ^ actual.length;
+  const length = Math.max(expected.length, actual.length);
+  for (let index = 0; index < length; index++) {
+    difference |= (expected[index] || 0) ^ (actual[index] || 0);
+  }
+  return difference === 0;
 }
 function pack(header, objects) {
   const headerBytes = new TextEncoder().encode(JSON.stringify(header));
