@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass
 from typing import Protocol, Sequence
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request\nfrom starlette.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .engine import NativeBiometricEngine
@@ -112,7 +112,7 @@ def create_private_inference_app(*, engine: NativeBiometricEngine,
                 challenge_id=payload.challengeId,
                 challenge_actions=bundle.challenge_actions,
                 purpose=payload.purpose,
-                now_ms=__import__("time").time_ns() // 1_000_000,
+                now_ms=time.time_ns() // 1_000_000,
             )
         except Exception:
             raise HTTPException(status_code=503, detail="inference_unavailable")
