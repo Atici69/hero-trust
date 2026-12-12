@@ -83,15 +83,22 @@ export async function createPrivateInferenceHandle(db, {
 }
 
 export async function consumePrivateInferenceHandle(db, bucket, {
-  mediaHandle, now = Date.now(), cryptoApi = globalThis.crypto
+  mediaHandle, tenantId, subjectId, challengeId, purpose,
+  now = Date.now(), cryptoApi = globalThis.crypto
 } = {}) {
   if (typeof mediaHandle !== "string" || !/^hth_[A-Za-z0-9_-]{43}$/.test(mediaHandle) ||
       !bucket || typeof bucket.get !== "function") throw new Error("media_handle_unavailable");
+  const tenant = code(tenantId, "tenant");
+  const subject = code(subjectId, "subject");
+  const challengeHash = await hashChallengeId(challengeId, cryptoApi);
+  if (!["driver_onboarding", "passenger_identity"].includes(purpose)) throw new Error("media_handle_unavailable");
   const handleHash = await digest(mediaHandle, cryptoApi);
   const row = await db.prepare(`SELECT bundle_id,tenant_id,subject_id,challenge_hash,purpose,state,expires_at
     FROM hero_trust_private_media_handles WHERE handle_hash = ? LIMIT 1`)
     .bind(handleHash).first();
-  if (!row || row.state !== "ready" || Number(row.expires_at) <= now) {
+  if (!row || row.tenant_id !== tenant || row.subject_id !== subject ||
+      row.challenge_hash !== challengeHash || row.purpose !== purpose ||
+      row.state !== "ready" || Number(row.expires_at) <= now) {
     throw new Error("media_handle_unavailable");
   }
   const challenge = await db.prepare(`SELECT actions_json FROM hero_trust_challenges
@@ -154,14 +161,20 @@ export async function consumePrivateInferenceHandle(db, bucket, {
 }
 
 export async function deletePrivateInferenceHandle(db, bucket, {
-  mediaHandle, now = Date.now(), cryptoApi = globalThis.crypto
+  mediaHandle, tenantId, subjectId, challengeId, purpose,
+  now = Date.now(), cryptoApi = globalThis.crypto
 } = {}) {
   if (typeof mediaHandle !== "string" || !/^hth_[A-Za-z0-9_-]{43}$/.test(mediaHandle) ||
       !bucket || typeof bucket.delete !== "function") return false;
+  let tenant, subject, challengeHash;
+  try { tenant = code(tenantId, "tenant"); subject = code(subjectId, "subject"); challengeHash = await hashChallengeId(challengeId, cryptoApi); }
+  catch { return false; }
+  if (!["driver_onboarding", "passenger_identity"].includes(purpose)) return false;
   const handleHash = await digest(mediaHandle, cryptoApi);
-  const row = await db.prepare(`SELECT bundle_id,tenant_id,subject_id,state
+  const row = await db.prepare(`SELECT bundle_id,tenant_id,subject_id,challenge_hash,purpose,state
     FROM hero_trust_private_media_handles WHERE handle_hash=? LIMIT 1`).bind(handleHash).first();
-  if (!row) return false;
+  if (!row || row.tenant_id !== tenant || row.subject_id !== subject ||
+      row.challenge_hash !== challengeHash || row.purpose !== purpose) return false;
   if (row.state === "deleted") return true;
   if (row.state !== "processing") return false;
   const sessions = await db.prepare(`SELECT session_id,object_key,state FROM hero_trust_private_media_sessions
