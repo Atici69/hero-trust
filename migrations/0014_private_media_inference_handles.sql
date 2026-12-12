@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS hero_trust_private_media_handles (
   handle_hash TEXT PRIMARY KEY,
-  bundle_id TEXT NOT NULL UNIQUE,
+  bundle_id TEXT NOT NULL,
   tenant_id TEXT NOT NULL,
   subject_id TEXT NOT NULL,
   challenge_hash TEXT NOT NULL,
@@ -13,3 +13,5 @@ CREATE TABLE IF NOT EXISTS hero_trust_private_media_handles (
 );
 CREATE INDEX IF NOT EXISTS idx_ht_media_handles_expiry
   ON hero_trust_private_media_handles(state, expires_at);
+CREATE INDEX IF NOT EXISTS idx_ht_media_handles_bundle
+  ON hero_trust_private_media_handles(bundle_id, state);
