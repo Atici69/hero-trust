@@ -22,7 +22,7 @@ class FakeEngine:
 
 class FakeResolver:
     def __init__(self, *, delete_ok=True, fail_consume=False):
-        self.delete_ok=delete_ok;self.fail_consume=fail_consume;self.deleted=[];self.engine=None
+        self.delete_ok=delete_ok;self.fail_consume=fail_consume;self.deleted=[];self.engine=None;self.engine=None
     def consume(self, **kwargs):
         if self.fail_consume: raise RuntimeError("no media")
         return MediaBundle(b"reference",[b"frame"]*8,["turn_left","blink"])
