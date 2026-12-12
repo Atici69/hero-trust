@@ -15,9 +15,9 @@ The repository contains a security and persistence foundation plus an initial te
 - Cloudflare Access JWT-guarded operator routes for tenant lifecycle, API-key issue/atomic rotation/revoke, and audit listing;
 - least-privilege operator permissions and mutation-correlated append-only audit events;
 - atomic per-subject/per-tenant challenge rate limits with scheduled cleanup handler;
-- API contract, architecture and deployment documentation.
+- first-party native biometric inference runtime foundation in `biometric-engine/`.
 
-**Not production-ready:** the live biometric inference provider/model, private media-upload pipeline, operator management UI, production Cloudflare Access/D1/domain configuration, non-production Cloudflare integration verification, official government identity verification, and completed KVKK assessment are not included. Verification submission deliberately returns HTTP 503 until trusted inference is configured. Do not use this foundation to make real-world identity or access decisions.
+**Not production-ready:** trained and independently evaluated biometric model artifacts, private media-upload pipeline, operator management UI, production Cloudflare Access/D1/domain configuration, official government identity verification, and completed KVKK assessment are not included. Verification submission deliberately returns HTTP 503 until trusted inference is configured. Do not use this foundation to make real-world identity or access decisions.
 
 ## Development
 
@@ -30,10 +30,13 @@ npm test
 
 The persistence and Worker API tests use Node's built-in `node:sqlite` with an in-memory SQLite database to exercise the D1-compatible SQL contract. They do not validate a deployed Cloudflare environment or biometric accuracy.
 
+The native engine is a separate Python 3.11+ package. See [biometric-engine/README.md](biometric-engine/README.md) for local setup and its model artifact contracts.
+
 ## Documentation
 - [Architecture and release gates](docs/hero-trust-architecture.md)
 - [Master delivery roadmap](docs/delivery-roadmap.md)
 - [Threat model and privacy engineering baseline](docs/threat-model.md)
+- [Native biometric engine implementation](docs/native-biometric-engine.md)
 - [Private media pipeline design — proposal only](docs/private-media-pipeline-design.md)
 - [Manual review and appeal policy — proposal only](docs/manual-review-policy.md)
 - [Trusted inference key operations — implementation/test baseline only](docs/trusted-inference-key-operations.md)
