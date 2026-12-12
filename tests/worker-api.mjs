@@ -7,7 +7,7 @@ import { createTenant } from "../server/tenant-store.mjs";
 import { createTenantApiKey, insertTenantApiKey } from "../server/tenant-auth.mjs";
 
 const raw = new DatabaseSync(":memory:");
-for (const migration of ["0001_hero_trust.sql", "0002_tenant_api_keys.sql", "0003_tenants.sql", "0006_rate_limits.sql", "0008_challenge_audit_atomicity.sql"]) {
+for (const migration of ["0001_hero_trust.sql", "0002_tenant_api_keys.sql", "0003_tenants.sql", "0006_rate_limits.sql", "0008_challenge_audit_atomicity.sql", "0010_private_media_sessions.sql", "0011_private_media_upload_context.sql"]) {
   raw.exec(readFileSync(new URL("../migrations/" + migration, import.meta.url), "utf8"));
 }
 const db = {
@@ -48,7 +48,14 @@ const issued = await createTenantApiKey({
   scopes: ["verification:create", "verification:read"], now, cryptoApi: webcrypto
 });
 await insertTenantApiKey(db, issued.record);
-const env = { DB: db, RATE_LIMIT_HMAC_KEY: "a".repeat(64) };
+const storedObjects = new Map();
+const env = {
+  DB: db, RATE_LIMIT_HMAC_KEY: "a".repeat(64),
+  PRIVATE_MEDIA_BUCKET: {
+    async put(key, value, options) { storedObjects.set(key, { value, options }); },
+    async delete(key) { storedObjects.delete(key); }
+  }
+};
 const request = (path, { method = "GET", token, subject, body } = {}) => new Request("https://api.herotrust.test" + path, {
   method,
   headers: {
@@ -102,6 +109,44 @@ const challenge = await response.json();
 assert.equal(typeof challenge.challenge_id, "string");
 assert.equal(challenge.actions.length, 2);
 assert.notEqual(challenge.actions[0], challenge.actions[1]);
+
+const mediaSessionResponse = await worker.fetch(request("/v1/media-sessions", {
+  method: "POST", token: issued.token, subject: "driver:1",
+  body: { challenge_id: challenge.challenge_id, purpose: "driver_onboarding" }
+}), env);
+assert.equal(mediaSessionResponse.status, 201);
+const mediaSession = await mediaSessionResponse.json();
+assert.equal(typeof mediaSession.media_session_id, "string");
+assert.equal(typeof mediaSession.upload_token, "string");
+assert.equal("object_key" in mediaSession, false);
+const jpegBytes = Uint8Array.from([0xff,0xd8,0xff,0,0,0,0,0,0,0,0,0]);
+response = await worker.fetch(new Request("https://api.herotrust.test/v1/media-sessions/" +
+  mediaSession.media_session_id + "/content", {
+  method: "PUT",
+  headers: {
+    authorization: "Bearer " + issued.token,
+    "x-hero-trust-subject": "driver:1",
+    "x-hero-trust-upload-token": mediaSession.upload_token,
+    "content-type": "image/jpeg"
+  },
+  body: jpegBytes
+}), env);
+assert.equal(response.status, 201);
+assert.equal((await response.json()).state, "uploaded");
+assert.equal(storedObjects.size, 1);
+// A capability is one-use, and the same session cannot be uploaded twice.
+response = await worker.fetch(new Request("https://api.herotrust.test/v1/media-sessions/" +
+  mediaSession.media_session_id + "/content", {
+  method: "PUT",
+  headers: {
+    authorization: "Bearer " + issued.token,
+    "x-hero-trust-subject": "driver:1",
+    "x-hero-trust-upload-token": mediaSession.upload_token,
+    "content-type": "image/jpeg"
+  },
+  body: jpegBytes
+}), env);
+assert.equal(response.status, 409);
 const challengeAudit = raw.prepare(`SELECT c.audit_event_id, a.event_id
   FROM hero_trust_challenges c JOIN hero_trust_audit a ON a.event_id = c.audit_event_id
   WHERE c.tenant_id = ? AND c.subject_id = ? ORDER BY c.created_at DESC LIMIT 1`)
