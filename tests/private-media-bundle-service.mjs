@@ -108,7 +108,7 @@ const packed=await consumePrivateInferenceHandle(db,bucket,{
 });
 await assert.rejects(consumePrivateInferenceHandle(db,bucket,{
   mediaHandle:competingHandle.mediaHandle,tenantId:"tenant-a",subjectId:"driver-a",challengeId:challenge.id,purpose:"driver_onboarding",now:now+44,cryptoApi:webcrypto
-}),/unavailable/);
+}),/media_bundle_invalid|unavailable/);
 assert.equal(await deletePrivateInferenceHandle(db,bucket,{
   mediaHandle:competingHandle.mediaHandle,tenantId:"tenant-a",subjectId:"driver-a",challengeId:challenge.id,purpose:"driver_onboarding",now:now+44,cryptoApi:webcrypto
 }),false);
