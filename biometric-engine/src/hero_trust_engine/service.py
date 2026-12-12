@@ -233,6 +233,7 @@ def create_private_inference_app(*, engine: NativeBiometricEngine,
             raise HTTPException(status_code=503, detail="media_deletion_unconfirmed")
         if not isinstance(evidence_payload, dict):
             raise HTTPException(status_code=503, detail="inference_unavailable")
+        bundle = None  # Drop in-memory source-byte references before signing.
         return await asyncio.to_thread(
             engine.sign_evidence, evidence_payload, now_ms=time.time_ns() // 1_000_000
         )
