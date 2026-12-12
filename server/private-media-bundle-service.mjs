@@ -5,9 +5,10 @@ const PURPOSES = new Set(["driver_onboarding", "passenger_identity"]);
 const MAX_TTL_MS = 5 * 60_000;
 
 function code(value, label) {
-  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(value)) {
-    throw new TypeError("invalid_" + label);
-  }
+  const valid = label === "challenge"
+    ? typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value)
+    : typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(value);
+  if (!valid) throw new TypeError("invalid_" + label);
   return value;
 }
 function clock(value) {
