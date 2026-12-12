@@ -225,7 +225,7 @@ async function internalMediaConsume(request, env) {
       "media_handle_unavailable", "challenge_unavailable", "media_bundle_invalid",
       "media_bundle_already_consumed", "private_media_object_invalid", "media_bundle_too_large"
     ]);
-    return json({ error: "media_unavailable", reason: safeReasons.has(error?.message) ? error.message : "internal" }, 409);
+    return json({ error: "media_unavailable", reason: safeReasons.has(error?.message) ? error.message : env.NODE_ENV === "test" ? String(error?.message || "internal").slice(0, 120) : "internal" }, 409);
   }
 }
 
