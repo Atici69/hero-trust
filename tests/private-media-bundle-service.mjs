@@ -99,9 +99,19 @@ const inferenceHandle=await createPrivateInferenceHandle(db,{
   tenantId:"tenant-a",subjectId:"driver-a",challengeId:challenge.id,
   purpose:"driver_onboarding",bundleId:bundle.bundleId,now:now+43,cryptoApi:webcrypto
 });
+const competingHandle=await createPrivateInferenceHandle(db,{
+  tenantId:"tenant-a",subjectId:"driver-a",challengeId:challenge.id,
+  purpose:"driver_onboarding",bundleId:bundle.bundleId,now:now+43,cryptoApi:webcrypto
+});
 const packed=await consumePrivateInferenceHandle(db,bucket,{
   mediaHandle:inferenceHandle.mediaHandle,tenantId:"tenant-a",subjectId:"driver-a",challengeId:challenge.id,purpose:"driver_onboarding",now:now+44,cryptoApi:webcrypto
 });
+await assert.rejects(consumePrivateInferenceHandle(db,bucket,{
+  mediaHandle:competingHandle.mediaHandle,tenantId:"tenant-a",subjectId:"driver-a",challengeId:challenge.id,purpose:"driver_onboarding",now:now+44,cryptoApi:webcrypto
+}),/unavailable/);
+assert.equal(await deletePrivateInferenceHandle(db,bucket,{
+  mediaHandle:competingHandle.mediaHandle,tenantId:"tenant-a",subjectId:"driver-a",challengeId:challenge.id,purpose:"driver_onboarding",now:now+44,cryptoApi:webcrypto
+}),false);
 const headerSize=new DataView(packed.buffer,packed.byteOffset,packed.byteLength).getUint32(0);
 const header=JSON.parse(new TextDecoder().decode(packed.slice(4,4+headerSize)));
 assert.equal(header.tenantId,"tenant-a");
