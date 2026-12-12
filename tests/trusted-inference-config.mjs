@@ -11,10 +11,14 @@ const publicA = await webcrypto.subtle.exportKey("jwk", keyA.publicKey);
 const publicB = await webcrypto.subtle.exportKey("jwk", keyB.publicKey);
 const privateA = await webcrypto.subtle.exportKey("jwk", keyA.privateKey);
 
-async function signedEvidence(keyPair, { issuer = "trusted-inference", audience = "hero-trust", subject: claimSubject = subject } = {}) {
+async function signedEvidence(keyPair, {
+  issuer = "trusted-inference", audience = "hero-trust",
+  subject: claimSubject = subject, tenantId = "tenant-a",
+  purpose = "driver_onboarding"
+} = {}) {
   const payload = {
     issuer, audience, subject: claimSubject, challengeId,
-    tenantId: "tenant-a", purpose: "driver_onboarding",
+    tenantId, purpose,
     issuedAt: now - 500, expiresAt: now + 30_000,
     liveness: { passed: true, modelVersion: "live-v2" },
     faceMatch: { passed: true, modelVersion: "face-v3" },
