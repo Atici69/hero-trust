@@ -12,7 +12,8 @@ import time
 from dataclasses import dataclass
 from typing import Protocol, Sequence
 
-from fastapi import FastAPI, Header, HTTPException, Request\nfrom starlette.responses import JSONResponse
+from fastapi import FastAPI, Header, HTTPException, Request
+from starlette.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .engine import NativeBiometricEngine
