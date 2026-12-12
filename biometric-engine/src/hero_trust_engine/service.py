@@ -9,6 +9,11 @@ import asyncio
 import hmac
 import re
 import time
+import hashlib
+import json
+import struct
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from typing import Protocol, Sequence
 
@@ -24,6 +29,88 @@ class MediaBundle:
     reference_image: bytes
     capture_frames: Sequence[bytes]
     challenge_actions: Sequence[str]
+
+
+class WorkerPrivateMediaResolver:
+    """Fetch a one-time bundle from the authenticated Worker internal API.
+
+    The only public inference request carries an opaque handle. Raw media crosses
+    the network only over TLS on the service-authenticated internal endpoint.
+    """
+    def __init__(self, *, worker_internal_url: str, bearer_token: str, timeout: float = 20.0):
+        if not worker_internal_url.startswith("https://") or len(bearer_token) < 32:
+            raise ValueError("private_media_resolver_configuration_invalid")
+        self.base_url = worker_internal_url.rstrip("/")
+        self.token = bearer_token
+        self.timeout = timeout
+
+    def _request(self, path: str, payload: dict) -> bytes:
+        body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        request = urllib.request.Request(
+            self.base_url + path, data=body, method="POST",
+            headers={"Authorization": "Bearer " + self.token,
+                     "Content-Type": "application/json",
+                     "Accept": "application/octet-stream"})
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                if response.status != 200:
+                    raise ValueError("private_media_transport_failed")
+                data = response.read(360 * 1024 * 1024 + 1)
+                if len(data) > 360 * 1024 * 1024:
+                    raise ValueError("private_media_bundle_too_large")
+                return data
+        except (urllib.error.URLError, TimeoutError, OSError):
+            raise ValueError("private_media_transport_failed") from None
+
+    def consume(self, *, media_handle: str, tenant_id: str, subject: str,
+                challenge_id: str, purpose: str) -> MediaBundle:
+        packed = self._request("/internal/v1/media/consume", {"mediaHandle": media_handle})
+        if len(packed) < 4:
+            raise ValueError("private_media_bundle_invalid")
+        header_size = struct.unpack(">I", packed[:4])[0]
+        if header_size < 2 or header_size > 16_384 or 4 + header_size > len(packed):
+            raise ValueError("private_media_bundle_invalid")
+        header = json.loads(packed[4:4 + header_size].decode("utf-8"))
+        expected_hash = hashlib.sha256(challenge_id.encode("utf-8")).hexdigest()
+        if (header.get("protocol") != "hero-trust-private-media-v1" or
+            header.get("tenantId") != tenant_id or header.get("subject") != subject or
+            header.get("purpose") != purpose or header.get("challengeIdHash") != expected_hash):
+            raise ValueError("private_media_context_mismatch")
+        media = header.get("media")
+        actions = header.get("challengeActions")
+        if (not isinstance(media, list) or not 9 <= len(media) <= 41 or
+            not isinstance(actions, list) or len(actions) != 2):
+            raise ValueError("private_media_bundle_invalid")
+        offset = 4 + header_size
+        objects = []
+        for item in media:
+            if offset + 4 > len(packed):
+                raise ValueError("private_media_bundle_invalid")
+            size = struct.unpack(">I", packed[offset:offset + 4])[0]
+            offset += 4
+            if size < 1 or size > 8 * 1024 * 1024 or offset + size > len(packed):
+                raise ValueError("private_media_bundle_invalid")
+            objects.append(packed[offset:offset + size])
+            offset += size
+        if offset != len(packed):
+            raise ValueError("private_media_bundle_invalid")
+        if media[0].get("role") != "reference" or any(
+            item.get("role") != "frame" or item.get("frameIndex") != index
+            for index, item in enumerate(media[1:])
+        ):
+            raise ValueError("private_media_order_invalid")
+        return MediaBundle(
+            reference_image=objects[0], capture_frames=tuple(objects[1:]),
+            challenge_actions=tuple(actions)
+        )
+
+    def delete(self, *, media_handle: str, tenant_id: str, subject: str,
+               challenge_id: str) -> bool:
+        try:
+            self._request("/internal/v1/media/delete", {"mediaHandle": media_handle})
+            return True
+        except Exception:
+            return False
 
 
 class PrivateMediaResolver(Protocol):
