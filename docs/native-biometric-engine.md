@@ -36,3 +36,7 @@ The package is not wired to a public Worker route. Capture/media pipeline and pr
 - [ ] End-to-end sandbox and controlled pilot pass.
 
 No claim of live biometric verification or production readiness is made.
+
+## Dataset and training pipeline
+
+The research pipeline in `biometric-engine/tools/` now validates consent and provenance metadata, blocks identity leakage across train/validation/test splits, trains a small PyTorch PAD baseline for ONNX export, and computes APCER/BPCER or FAR/FRR operating points from held-out score files. It does not supply training data or certify model quality. The dataset must be lawfully sourced, and raw biometrics stay outside Git.
