@@ -35,3 +35,6 @@ CREATE INDEX IF NOT EXISTS idx_ht_media_bundle_state
 
 CREATE INDEX IF NOT EXISTS idx_ht_media_bundles_context
   ON hero_trust_private_media_bundles(tenant_id, subject_id, challenge_hash, state);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ht_private_media_bundle_challenge
+  ON hero_trust_private_media_bundles(challenge_hash);
