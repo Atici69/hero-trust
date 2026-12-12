@@ -212,6 +212,7 @@ const inferenceHandle = await createPrivateInferenceHandle(db, {
 let internalResponse = await worker.fetch(request("/internal/v1/media/consume", {
   method: "POST", token: env.INFERENCE_MEDIA_TOKEN, body: { mediaHandle: inferenceHandle.mediaHandle }
 }), { ...env, PRIVATE_MEDIA_BUCKET: privateBucket });
+if (internalResponse.status !== 200) console.log("private media consume diagnostic", await internalResponse.clone().text());
 assert.equal(internalResponse.status, 200);
 assert.equal(internalResponse.headers.get("content-type"), "application/octet-stream");
 const transferred = new Uint8Array(await internalResponse.arrayBuffer());
