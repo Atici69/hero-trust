@@ -14,6 +14,7 @@ import json
 import struct
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from dataclasses import dataclass
 from typing import Protocol, Sequence
 
@@ -38,7 +39,9 @@ class WorkerPrivateMediaResolver:
     the network only over TLS on the service-authenticated internal endpoint.
     """
     def __init__(self, *, worker_internal_url: str, bearer_token: str, timeout: float = 20.0):
-        if not worker_internal_url.startswith("https://") or len(bearer_token) < 32:
+        parsed = urlsplit(worker_internal_url)
+        if (parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password or
+            parsed.path not in {"", "/"} or parsed.query or parsed.fragment or len(bearer_token) < 32):
             raise ValueError("private_media_resolver_configuration_invalid")
         self.base_url = worker_internal_url.rstrip("/")
         self.token = bearer_token
@@ -51,8 +54,12 @@ class WorkerPrivateMediaResolver:
             headers={"Authorization": "Bearer " + self.token,
                      "Content-Type": "application/json",
                      "Accept": "application/octet-stream"})
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            opener = urllib.request.build_opener(NoRedirect)
+            with opener.open(request, timeout=self.timeout) as response:
                 if response.status != 200:
                     raise ValueError("private_media_transport_failed")
                 data = response.read(70 * 1024 * 1024 + 1)
@@ -107,8 +114,9 @@ class WorkerPrivateMediaResolver:
     def delete(self, *, media_handle: str, tenant_id: str, subject: str,
                challenge_id: str) -> bool:
         try:
-            self._request("/internal/v1/media/delete", {"mediaHandle": media_handle})
-            return True
+            response = self._request("/internal/v1/media/delete", {"mediaHandle": media_handle})
+            result = json.loads(response.decode("utf-8"))
+            return isinstance(result, dict) and result.get("deleted") is True
         except Exception:
             return False
 
