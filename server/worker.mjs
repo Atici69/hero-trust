@@ -205,12 +205,15 @@ async function internalMediaConsume(request, env) {
   if (!isPrivateInferenceServiceRequest(request, env)) return json({ error: "unauthorized" }, 401);
   if (!env.PRIVATE_MEDIA_BUCKET) return json({ error: "storage_unavailable" }, 503);
   const body = await readJson(request, 1024);
-  if (!exactKeys(body, ["mediaHandle"]) || typeof body.mediaHandle !== "string") {
+  if (!exactKeys(body, ["mediaHandle", "tenantId", "subject", "challengeId", "purpose"]) ||
+      typeof body.mediaHandle !== "string" || !validCode(body.tenantId) ||
+      !validCode(body.subject) || !validChallengeId(body.challengeId) || !PURPOSES.has(body.purpose)) {
     return json({ error: "invalid_request" }, 400);
   }
   try {
     const packed = await consumePrivateInferenceHandle(env.DB, env.PRIVATE_MEDIA_BUCKET, {
-      mediaHandle: body.mediaHandle
+      mediaHandle: body.mediaHandle, tenantId: body.tenantId, subjectId: body.subject,
+      challengeId: body.challengeId, purpose: body.purpose
     });
     return new Response(packed, {
       status: 200,
@@ -233,11 +236,14 @@ async function internalMediaDelete(request, env) {
   if (!isPrivateInferenceServiceRequest(request, env)) return json({ error: "unauthorized" }, 401);
   if (!env.PRIVATE_MEDIA_BUCKET) return json({ error: "storage_unavailable" }, 503);
   const body = await readJson(request, 1024);
-  if (!exactKeys(body, ["mediaHandle"]) || typeof body.mediaHandle !== "string") {
+  if (!exactKeys(body, ["mediaHandle", "tenantId", "subject", "challengeId", "purpose"]) ||
+      typeof body.mediaHandle !== "string" || !validCode(body.tenantId) ||
+      !validCode(body.subject) || !validChallengeId(body.challengeId) || !PURPOSES.has(body.purpose)) {
     return json({ error: "invalid_request" }, 400);
   }
   const deleted = await deletePrivateInferenceHandle(env.DB, env.PRIVATE_MEDIA_BUCKET, {
-    mediaHandle: body.mediaHandle
+    mediaHandle: body.mediaHandle, tenantId: body.tenantId, subjectId: body.subject,
+    challengeId: body.challengeId, purpose: body.purpose
   });
   return deleted ? json({ deleted: true }) : json({ error: "media_deletion_unconfirmed" }, 503);
 }
