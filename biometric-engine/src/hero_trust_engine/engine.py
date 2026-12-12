@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 from io import BytesIO
 from dataclasses import dataclass
 from pathlib import Path
@@ -132,6 +133,8 @@ class NativeBiometricEngine:
         if any(not isinstance(self.manifest.get(key), str) or not self.manifest[key].strip()
                for key in required):
             raise EngineNotReady("model_manifest_incomplete")
+        if not re.fullmatch(r"sha256:[a-f0-9]{64}", self.manifest["combinedModelDigest"]):
+            raise EngineNotReady("model_manifest_digest_invalid")
 
         def session(path: Path) -> ort.InferenceSession:
             options = ort.SessionOptions()
