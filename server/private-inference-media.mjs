@@ -183,21 +183,50 @@ export async function deletePrivateInferenceHandle(db, bucket, {
   const items = sessions?.results || [];
   if (items.length < 9 || items.length > 41 ||
       items.some(item => !["processing", "deletion_pending", "deleted"].includes(item.state))) return false;
+  const pendingCount = items.filter(item => item.state !== "deleted").length;
+  const queued = await db.batch([
+    db.prepare(`UPDATE hero_trust_private_media_sessions
+      SET state='deletion_pending',deletion_reason='processed',
+          deletion_next_attempt_at=?,updated_at=?
+      WHERE bundle_id=? AND tenant_id=? AND subject_id=?
+        AND state IN ('processing','deletion_pending')`)
+      .bind(now,now,row.bundle_id,row.tenant_id,row.subject_id),
+    db.prepare(`UPDATE hero_trust_private_media_bundles
+      SET state='deletion_pending',updated_at=?
+      WHERE bundle_id=? AND tenant_id=? AND subject_id=?
+        AND state IN ('processing','deletion_pending') AND consumed_at IS NOT NULL`)
+      .bind(now,row.bundle_id,row.tenant_id,row.subject_id)
+  ]);
+  if (changed(queued[0]) !== pendingCount || changed(queued[1]) !== 1) return false;
+
   for (const item of items) {
+    if (item.state === "deleted") continue;
     try { await bucket.delete(item.object_key); } catch { return false; }
   }
-  const results = await db.batch([
+  await db.batch([
     db.prepare(`UPDATE hero_trust_private_media_sessions
-      SET state='deleted',deletion_reason='processed',deletion_confirmed_at=?,deletion_next_attempt_at=NULL,updated_at=?
-      WHERE bundle_id=? AND tenant_id=? AND subject_id=? AND state IN ('processing','deletion_pending')`)
+      SET state='deleted',deletion_confirmed_at=?,deletion_next_attempt_at=NULL,updated_at=?
+      WHERE bundle_id=? AND tenant_id=? AND subject_id=? AND state='deletion_pending'`)
       .bind(now,now,row.bundle_id,row.tenant_id,row.subject_id),
     db.prepare(`UPDATE hero_trust_private_media_bundles SET state='deleted',deletion_confirmed_at=?,updated_at=?
-      WHERE bundle_id=? AND tenant_id=? AND subject_id=? AND state='processing' AND consumed_at IS NOT NULL`)
+      WHERE bundle_id=? AND tenant_id=? AND subject_id=? AND state='deletion_pending' AND consumed_at IS NOT NULL`)
       .bind(now,now,row.bundle_id,row.tenant_id,row.subject_id),
     db.prepare(`UPDATE hero_trust_private_media_handles SET state='deleted'
       WHERE handle_hash=? AND state='processing'`).bind(handleHash)
   ]);
-  return changed(results[0]) === items.length && changed(results[1]) === 1 && changed(results[2]) === 1;
+  const confirmed = await db.prepare(`SELECT COUNT(*) AS total,
+      SUM(CASE WHEN state='deleted' AND deletion_confirmed_at IS NOT NULL THEN 1 ELSE 0 END) AS deleted
+    FROM hero_trust_private_media_sessions WHERE bundle_id=? AND tenant_id=? AND subject_id=?`)
+    .bind(row.bundle_id,row.tenant_id,row.subject_id).first();
+  const bundleState = await db.prepare(`SELECT state,deletion_confirmed_at
+    FROM hero_trust_private_media_bundles WHERE bundle_id=? AND tenant_id=? AND subject_id=?`)
+    .bind(row.bundle_id,row.tenant_id,row.subject_id).first();
+  const handleState = await db.prepare(`SELECT state FROM hero_trust_private_media_handles
+    WHERE handle_hash=?`).bind(handleHash).first();
+  return Number(confirmed?.total) === items.length &&
+    Number(confirmed?.deleted) === items.length &&
+    bundleState?.state === "deleted" && bundleState.deletion_confirmed_at != null &&
+    handleState?.state === "deleted";
 }
 
 export function isPrivateInferenceServiceRequest(request, env) {
