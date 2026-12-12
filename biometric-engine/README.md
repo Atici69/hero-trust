@@ -104,3 +104,37 @@ Install the optional service dependencies with `python -m pip install -e ".[serv
 - a random server-side bearer secret of at least 32 characters.
 
 The app factory deliberately has no default app instance and no default resolver. It cannot be exposed as a public service by merely installing the package. Do not implement a resolver using public URLs, user-controlled object keys, local temporary files without access isolation, or non-atomic handle consumption. The service is still not connected to the Worker or deployed.
+
+
+## End-to-end private inference deployment
+
+The first-party OpenCV + ONNX Runtime service accepts only a short-lived opaque media handle from the Worker. It retrieves media over the authenticated private Worker endpoint, validates and decodes images locally, runs the configured models, requests source deletion, and **only then signs the result**.
+
+### Runtime configuration
+
+- `HERO_TRUST_MODEL_DIR`: read-only directory containing `detector.onnx`, `liveness.onnx`, `embedding.onnx`, `pose.onnx`, and `manifest.json`.
+- `INFERENCE_SIGNING_KEY_FILE`: mounted Ed25519 private-key file; never bake it into the image.
+- `INFERENCE_KEY_ID`, `INFERENCE_ISSUER`, `INFERENCE_AUDIENCE`.
+- `LIVENESS_THRESHOLD`, `FACE_MATCH_THRESHOLD`, `MIN_DETECTION_CONFIDENCE`.
+- `MODEL_EVALUATION_APPROVED=true` only after independent evaluation and governance approval.
+- `HERO_TRUST_WORKER_INTERNAL_URL`: HTTPS origin of the HERO TRUST Worker.
+- `INFERENCE_MEDIA_TOKEN`: same high-entropy secret as the Worker secret for private media consume/delete.
+- `INFERENCE_SERVICE_TOKEN`: high-entropy secret used by the Worker to authenticate this service.
+- Optional `MEDIA_TRANSFER_TIMEOUT_SECONDS` (default 30).
+
+The process refuses to start if model files, digest manifest, Ed25519 key, threshold policy or explicit evaluation approval are missing. Mount models read-only and mount the signing key as a secret.
+
+### Processing sequence
+
+1. Upload one reference image and 8–40 ordered frames through one-use upload capabilities.
+2. Freeze the bundle and create a 60-second one-use media handle.
+3. Worker calls `/internal/v1/inference-evidence` with the opaque handle and authenticated context.
+4. Python resolver authenticates to Worker and atomically claims the bundle; media transfers in a bounded binary package over HTTPS. No object key or public URL leaves Worker.
+5. OpenCV validates actual format, decoded dimensions and pixel bounds. The engine requires exactly one face in every image, computes frame-wise embeddings and liveness scores, and checks ordered challenge actions.
+6. Resolver deletes all R2 objects. Worker marks media and bundle deleted only after R2 confirms deletion.
+7. Python signs evidence only after deletion confirmation.
+8. Worker verifies signature and claims, then atomically consumes the challenge and records verification and audit metadata. Persistence requires the deletion-confirmed bundle state.
+
+### Release gate
+
+No approved ONNX model weights or independent evaluation report are included in this repository. The runtime intentionally refuses to start without them. Do not set `MODEL_EVALUATION_APPROVED=true` or enable live biometric decisions until provenance, independent accuracy/spoof/demographic evaluation, calibrated thresholds and privacy/legal approval are complete.
